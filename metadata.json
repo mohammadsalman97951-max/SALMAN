@@ -1,0 +1,6 @@
+{
+  "name": "YESMIN AI",
+  "description": "Personal lightweight Hindi/Hinglish/English AI companion and assistant for Android powered by Google Gemini, voice interaction, CameraX vision, online India services, coding studio, and optional Accessibility automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
