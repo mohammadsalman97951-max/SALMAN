@@ -33,6 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiService"
@@ -325,11 +326,33 @@ class GeminiService(private val context: Context) {
     suspend fun testConnection(settings: YesminSettings): Result<String> {
         return try {
             val start = System.currentTimeMillis()
-            val reply = generateSingleReply(
-                settings = settings,
-                systemPrompt = "You are Yesmin AI. Reply with one warm short Hindi confirmation line.",
-                prompt = "Yesmin, connection test successful hai kya? Ek chhota jawab do."
-            )
+            val reply = when (settings.providerMode) {
+                AiProviderMode.CUSTOM_API_KEY -> {
+                    val key = settings.customApiKey.trim()
+                    if (key.isBlank()) {
+                        throw IllegalStateException("Gemini API Key खाली है। कृपया पहले अपनी Key डालें।")
+                    }
+                    resolvedRestModelByKey.remove(key)
+                    val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
+                    callDirectGeminiRestWithRetry(
+                        apiKey = key,
+                        modelId = restModel,
+                        systemPrompt = "You are Yesmin AI. Reply with one warm short Hindi confirmation line.",
+                        history = emptyList(),
+                        userPrompt = "Yesmin, connection test successful hai kya? Ek chhota jawab do.",
+                        bitmap = null,
+                        temperature = settings.temperature,
+                        maxTokens = 128
+                    )
+                }
+                else -> {
+                    generateSingleReply(
+                        settings = settings,
+                        systemPrompt = "You are Yesmin AI. Reply with one warm short Hindi confirmation line.",
+                        prompt = "Yesmin, connection test successful hai kya? Ek chhota jawab do."
+                    )
+                }
+            }
             val elapsed = System.currentTimeMillis() - start
             recordDiagnostic("Test Success (${elapsed}ms)", reply.take(80), false)
             Result.success("कनेक्शन सफल (${elapsed} ms): $reply")
@@ -343,23 +366,31 @@ class GeminiService(private val context: Context) {
     }
 
     fun toFriendlyHindiError(e: Throwable): String {
-        Log.e(TAG, "Gemini error", e)
         val raw = e.localizedMessage ?: e.message.orEmpty()
+        Log.w(TAG, "Gemini request warning: ${raw.take(200)}")
         return when {
             e is TimeoutCancellationException ->
-                "सर्वर से जवाब आने में 60 सेकंड से ज़्यादा समय लगा। कृपया नेटवर्क जांचें और फिर कोशिश करें।"
-            !isOnline() || e is IOException ->
-                "इंटरनेट या नेटवर्क समस्या है। कृपया अपना मोबाइल डेटा/Wi-Fi जांचें।"
-            raw.contains("400") && raw.contains("API_KEY_INVALID", ignoreCase = true) ->
-                "आपकी Gemini API Key गलत या अमान्य है। कृपया Google AI Studio से सही Key कॉपी करके Settings में Save करें।"
-            raw.contains("401") || raw.contains("API_KEY_INVALID", ignoreCase = true) || raw.contains("API key not valid", ignoreCase = true) ->
-                "API Key गलत या अमान्य है। कृपया Settings में सही Key डालें या Firebase AI Logic चुनें।"
-            raw.contains("403") || raw.contains("App Check", ignoreCase = true) ->
-                "App Check या API अनुमति त्रुटि (403)। Settings में अपनी Personal API Key सेव करें या कनेक्शन टेस्ट करें।"
-            raw.contains("404") ->
-                "चुना गया Gemini मॉडल इस API Key पर उपलब्ध नहीं है (404)। Settings में 'gemini-2.5-flash' चुनकर दोबारा टेस्ट करें।"
-            raw.contains("429") || raw.contains("quota", ignoreCase = true) ->
-                "AI उपयोग सीमा (Quota) अभी पूरी हो गई है। थोड़ी देर बाद प्रयास करें।"
+                "सर्वर से जवाब आने में समय सीमा पूरी हो गई। कृपया नेटवर्क जांचें और फिर कोशिश करें।"
+            e is IOException -> {
+                val detail = raw.take(120)
+                if (detail.isNotBlank()) {
+                    "नेटवर्क/कनेक्शन त्रुटि: $detail"
+                } else {
+                    "इंटरनेट या नेटवर्क समस्या है। कृपया अपना मोबाइल डेटा/Wi-Fi जांचें।"
+                }
+            }
+            raw.contains("API_KEY_INVALID", ignoreCase = true) ||
+                raw.contains("API key not valid", ignoreCase = true) ||
+                raw.contains("HTTP 401") ->
+                "आपकी Gemini API Key गलत या अमान्य है। कृपया Google AI Studio से सही Key (AIza...) कॉपी करके Save करें।"
+            raw.contains("HTTP 403") || raw.contains("App Check", ignoreCase = true) ->
+                "अनुमति/App Check त्रुटि (403): ${raw.take(160)}"
+            raw.contains("HTTP 404") ->
+                "चुना गया Gemini मॉडल उपलब्ध नहीं है (404)। मॉडल 'gemini-2.5-flash' चुनकर दोबारा टेस्ट करें।"
+            raw.contains("429") || raw.contains("quota", ignoreCase = true) || raw.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ->
+                "API उपयोग सीमा (Quota/Rate Limit) पूरी हो गई है। थोड़ी देर बाद प्रयास करें।"
+            !isOnline() ->
+                "इंटरनेट कनेक्शन बंद दिख रहा है। कृपया अपना मोबाइल डेटा या Wi-Fi चालू करें।"
             else ->
                 if (raw.isNotBlank()) "AI त्रुटि: $raw" else "अज्ञात तकनीकी समस्या हुई। कृपया पुनः प्रयास करें।"
         }
@@ -393,9 +424,15 @@ class GeminiService(private val context: Context) {
         temperature: Float,
         maxTokens: Int
     ): String = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        val effectiveModel = resolvedRestModelByKey[cleanKey]
-            ?: modelId.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
+        val cleanKey = apiKey.trim().replace(Regex("\\s+"), "")
+        if (cleanKey.isBlank()) {
+            throw IllegalStateException("Gemini API Key खाली है।")
+        }
+        if (!cleanKey.startsWith("AIza") || cleanKey.length < 25) {
+            throw IllegalStateException("API_KEY_INVALID: यह मान्य Google Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)।")
+        }
+        val requestedModel = modelId.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
+        val effectiveModel = resolvedRestModelByKey[cleanKey] ?: requestedModel
 
         val payload = buildRestPayload(systemPrompt, history, userPrompt, bitmap, temperature, maxTokens)
         val firstResponse = executeRestGenerate(cleanKey, effectiveModel, payload)
@@ -407,13 +444,25 @@ class GeminiService(private val context: Context) {
                 if (retryResponse.first in 200..299) {
                     return@withContext parseRestText(retryResponse.second)
                 }
-                throw IllegalStateException("HTTP ${retryResponse.first}: ${retryResponse.second.take(240)}")
+                throw IllegalStateException(extractRestErrorMessage(retryResponse.first, retryResponse.second))
             }
         }
         if (firstResponse.first !in 200..299) {
-            throw IllegalStateException("HTTP ${firstResponse.first}: ${firstResponse.second.take(240)}")
+            throw IllegalStateException(extractRestErrorMessage(firstResponse.first, firstResponse.second))
         }
         parseRestText(firstResponse.second)
+    }
+
+    private fun extractRestErrorMessage(code: Int, bodyStr: String): String {
+        val parsed = runCatching {
+            val err = JSONObject(bodyStr).optJSONObject("error")
+            val msg = err?.optString("message").orEmpty()
+            val status = err?.optString("status").orEmpty()
+            val details = err?.optJSONArray("details")?.optJSONObject(0)?.optString("reason").orEmpty()
+            listOf(status, details, msg).filter { it.isNotBlank() }.joinToString(" — ")
+        }.getOrNull().orEmpty()
+        val summary = parsed.ifBlank { bodyStr.replace(Regex("\\s+"), " ").take(220) }
+        return "HTTP $code: $summary"
     }
 
     private fun buildRestPayload(
@@ -465,7 +514,9 @@ class GeminiService(private val context: Context) {
     }
 
     private fun executeRestGenerate(apiKey: String, modelId: String, payload: JSONObject): Pair<Int, String> {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
+        val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
+        val encodedModel = URLEncoder.encode(modelId, "UTF-8")
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
         val request = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
@@ -477,12 +528,20 @@ class GeminiService(private val context: Context) {
 
     private fun parseRestText(bodyStr: String): String {
         val json = JSONObject(bodyStr)
+        val blockReason = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+        if (blockReason.isNotBlank()) {
+            throw IllegalStateException("सुरक्षा नीति ($blockReason) के कारण उत्तर रोका गया।")
+        }
         val candidates = json.optJSONArray("candidates")
         val first = candidates?.optJSONObject(0)
         val content = first?.optJSONObject("content")
         val parts = content?.optJSONArray("parts")
         val text = parts?.optJSONObject(0)?.optString("text").orEmpty()
         if (text.isBlank()) {
+            val finishReason = first?.optString("finishReason").orEmpty()
+            if (finishReason.isNotBlank() && finishReason != "STOP") {
+                throw IllegalStateException("Gemini उत्तर अधूरा/रोका गया ($finishReason)।")
+            }
             throw IllegalStateException("Gemini REST से खाली जवाब मिला।")
         }
         return text
@@ -490,8 +549,9 @@ class GeminiService(private val context: Context) {
 
     private fun discoverAvailableFlashModel(apiKey: String): String? {
         return try {
+            val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
             val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
+                .url("https://generativelanguage.googleapis.com/v1beta/models?key=$encodedKey")
                 .get()
                 .build()
             httpClient.newCall(req).execute().use { resp ->

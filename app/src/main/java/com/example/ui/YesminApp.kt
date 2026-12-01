@@ -1,7 +1,9 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,11 +95,38 @@ fun YesminApp(
         viewModel.clearBanner()
     }
 
+    val speechDialogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+                .trim()
+            if (spoken.isNotBlank()) {
+                viewModel.sendChatMessage(spoken)
+            }
+        }
+    }
+
+    val launchVoiceWithFallback: () -> Unit = {
+        viewModel.startVoiceListening(
+            onPermissionMissing = null,
+            onFallbackDialog = {
+                val intent = viewModel.voiceService.buildSpeechDialogIntent(viewModel.settings.value)
+                runCatching { speechDialogLauncher.launch(intent) }.onFailure {
+                    viewModel.showBanner("इस डिवाइस पर वॉइस इनपुट उपलब्ध नहीं है — कृपया लिखकर पूछें।")
+                }
+            }
+        )
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            viewModel.startVoiceListening()
+            launchVoiceWithFallback()
         } else {
             viewModel.showBanner("वॉइस इस्तेमाल करने के लिए Microphone अनुमति देना ज़रूरी है।")
         }
@@ -112,9 +141,7 @@ fun YesminApp(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (hasMic) {
-                viewModel.startVoiceListening {
-                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
+                launchVoiceWithFallback()
             } else {
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
@@ -265,6 +292,7 @@ fun YesminApp(
                         onRepeatLast = { viewModel.repeatLastVoiceReply() },
                         onSpeakText = { viewModel.speakMessage(it) },
                         onRetryLast = { viewModel.retryLastPrompt() },
+                        onSwitchToFirebaseAi = { viewModel.switchToDefaultFirebaseAi(testNow = false) },
                         onSendQuickPrompt = { prompt -> viewModel.sendChatMessage(prompt, switchToChatTab = true) },
                         onNavigateTab = { viewModel.selectTab(it) },
                         onOpenTool = { viewModel.openTool(it) }
@@ -290,6 +318,8 @@ fun YesminApp(
                         },
                         onClearChat = { viewModel.clearChatHistory() },
                         onRetryLast = { viewModel.retryLastPrompt() },
+                        onSwitchToFirebaseAi = { viewModel.switchToDefaultFirebaseAi(testNow = false) },
+                        onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
                         onExecuteAction = { suggestion ->
                             val (_, msg) = viewModel.executeActionSuggestion(suggestion)
                             viewModel.showBanner(msg)
@@ -320,7 +350,9 @@ fun YesminApp(
                         ttsError = ttsError,
                         isSpeaking = isSpeaking,
                         onUpdateSettings = { transform -> viewModel.privacyManager.updateSettings(transform) },
+                        onSaveApiKeyOnly = { key, restModel, silent -> viewModel.saveApiKeyOnly(key, restModel, silent) },
                         onSaveApiKeyAndTest = { key, restModel -> viewModel.saveApiKeyAndTest(key, restModel) },
+                        onSwitchToFirebaseAi = { viewModel.switchToDefaultFirebaseAi(testNow = true) },
                         onTestConnection = { viewModel.testGeminiConnection() },
                         onTestVoice = { viewModel.testVoiceOutput() },
                         onStopVoice = { viewModel.stopSpeaking() },

@@ -95,14 +95,20 @@ fun ChatScreen(
     onToggleContinuousVoice: (Boolean) -> Unit,
     onClearChat: () -> Unit,
     onRetryLast: () -> Unit,
+    onSwitchToFirebaseAi: () -> Unit,
+    onOpenSettings: () -> Unit,
     onExecuteAction: (YesminActionSuggestion) -> Unit
 ) {
     var inputText by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, chatState) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+        val hasTrailingStateItem = chatState is AiTaskState.Loading ||
+            chatState is AiTaskState.Streaming ||
+            chatState is AiTaskState.Error
+        val totalItems = messages.size + if (hasTrailingStateItem) 1 else 0
+        if (totalItems > 0) {
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
 
@@ -282,11 +288,21 @@ fun ChatScreen(
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        Button(
-                                            onClick = onRetryLast,
-                                            colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet)
-                                        ) {
-                                            Text("फिर से कोशिश करें (Retry)", color = TextPrimary)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = onRetryLast,
+                                                colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet)
+                                            ) {
+                                                Text("Retry", color = TextPrimary)
+                                            }
+                                            androidx.compose.material3.OutlinedButton(onClick = onOpenSettings) {
+                                                Text("AI Settings", color = LuminousCyan)
+                                            }
+                                            if (settings.providerMode != com.example.model.AiProviderMode.FIREBASE_AI_LOGIC) {
+                                                androidx.compose.material3.OutlinedButton(onClick = onSwitchToFirebaseAi) {
+                                                    Text("Default AI", color = com.example.ui.theme.EmeraldOnline)
+                                                }
+                                            }
                                         }
                                     }
                                 }

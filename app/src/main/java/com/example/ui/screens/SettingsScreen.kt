@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -61,6 +64,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +73,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,7 +127,9 @@ fun SettingsScreen(
     ttsError: String?,
     isSpeaking: Boolean,
     onUpdateSettings: ((YesminSettings) -> YesminSettings) -> Unit,
+    onSaveApiKeyOnly: (String, String, Boolean) -> Unit,
     onSaveApiKeyAndTest: (String, String) -> Unit,
+    onSwitchToFirebaseAi: () -> Unit,
     onTestConnection: () -> Unit,
     onTestVoice: () -> Unit,
     onStopVoice: () -> Unit,
@@ -140,16 +148,38 @@ fun SettingsScreen(
 
     var showApiKey by rememberSaveable { mutableStateOf(false) }
     var newMemoryText by rememberSaveable { mutableStateOf("") }
+    var pasteNotice by remember { mutableStateOf<String?>(null) }
 
-    // Buffered text/slider drafts prevent slow KeyStore/SharedPreferences writes on every keystroke or drag tick
-    var userNameDraft by rememberSaveable(settings.userName) { mutableStateOf(settings.userName) }
-    var apiKeyDraft by rememberSaveable(settings.customApiKey) { mutableStateOf(settings.customApiKey) }
-    var restModelDraft by rememberSaveable(settings.customRestModelId) { mutableStateOf(settings.customRestModelId) }
-    var proxyUrlDraft by rememberSaveable(settings.backendProxyUrl) { mutableStateOf(settings.backendProxyUrl) }
+    // Stable draft states prevent ActionMode paste popup teardown during recomposition
+    var userNameDraft by rememberSaveable { mutableStateOf(settings.userName) }
+    var apiKeyDraft by rememberSaveable { mutableStateOf(settings.customApiKey) }
+    var restModelDraft by rememberSaveable { mutableStateOf(settings.customRestModelId) }
+    var proxyUrlDraft by rememberSaveable { mutableStateOf(settings.backendProxyUrl) }
     var tempDraft by remember(settings.temperature) { mutableFloatStateOf(settings.temperature) }
     var maxTokensDraft by remember(settings.maxTokens) { mutableIntStateOf(settings.maxTokens) }
     var speedDraft by remember(settings.voiceSpeed) { mutableFloatStateOf(settings.voiceSpeed) }
     var pitchDraft by remember(settings.voicePitch) { mutableFloatStateOf(settings.voicePitch) }
+
+    LaunchedEffect(settings.customApiKey) {
+        if (settings.customApiKey.isEmpty() && apiKeyDraft.isNotEmpty()) {
+            // Only clear draft if cleared externally; otherwise sync initial non-empty saved key
+        } else if (apiKeyDraft.isBlank() && settings.customApiKey.isNotBlank()) {
+            apiKeyDraft = settings.customApiKey
+        }
+    }
+
+    val latestKeyDraft by rememberUpdatedState(apiKeyDraft)
+    val latestRestModelDraft by rememberUpdatedState(restModelDraft)
+    val latestSavedKey by rememberUpdatedState(settings.customApiKey)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val cleaned = latestKeyDraft.trim()
+            if (cleaned.startsWith("AIza") && cleaned.length >= 25 && cleaned != latestSavedKey) {
+                onSaveApiKeyOnly(cleaned, latestRestModelDraft, true)
+            }
+        }
+    }
 
     var cameraGranted by remember {
         mutableStateOf(
@@ -274,16 +304,46 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "अपनी Personal Gemini API Key डालें / बदलें:",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = LuminousCyan
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "अपनी Personal Gemini API Key डालें:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = LuminousCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clipText.isNotBlank()) {
+                                val cleaned = clipText.trim().removePrefix("GEMINI_API_KEY=").trim('"', '\'', ' ')
+                                apiKeyDraft = cleaned
+                                pasteNotice = null
+                                onSaveApiKeyOnly(cleaned, restModelDraft, false)
+                            } else {
+                                pasteNotice = "क्लिपबोर्ड खाली है — पहले अपनी API Key कॉपी करें।"
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("paste_api_key_button")
+                    ) {
+                        Icon(Icons.Filled.ContentPaste, null, tint = LuminousCyan, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Paste & Save", color = LuminousCyan, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
 
                 OutlinedTextField(
                     value = apiKeyDraft,
-                    onValueChange = { apiKeyDraft = it },
+                    onValueChange = { raw ->
+                        apiKeyDraft = raw
+                        pasteNotice = null
+                    },
                     label = { Text("Gemini API Key (AIza...)") },
                     placeholder = { Text("यहाँ अपनी Gemini API Key पेस्ट करें...", color = TextMuted) },
                     singleLine = true,
@@ -309,6 +369,28 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_api_key_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                val keyStatusText = when {
+                    pasteNotice != null -> pasteNotice!!
+                    apiKeyDraft.isNotBlank() && apiKeyDraft.trim() != settings.customApiKey ->
+                        "बॉक्स की Key अभी सेव नहीं हुई — नीचे 'Save Key' दबाएं।"
+                    settings.customApiKey.isNotBlank() ->
+                        "✓ सुरक्षित सेव है (...${settings.customApiKey.takeLast(4)}) • Active Mode: ${settings.providerMode.title}"
+                    else ->
+                        "अभी कोई Personal Key सेव नहीं है।"
+                }
+                val keyStatusColor = when {
+                    pasteNotice != null -> CoralError
+                    apiKeyDraft.isNotBlank() && apiKeyDraft.trim() != settings.customApiKey -> AmberWarning
+                    settings.customApiKey.isNotBlank() -> EmeraldOnline
+                    else -> TextSecondary
+                }
+                Text(
+                    text = keyStatusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = keyStatusColor
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -355,6 +437,15 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onSaveApiKeyOnly(apiKeyDraft, restModelDraft, false) },
+                        enabled = !isTestingConnection,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_api_key_only_button")
+                    ) {
+                        Text("Save Key", color = LuminousCyan)
+                    }
                     Button(
                         onClick = { onSaveApiKeyAndTest(apiKeyDraft, restModelDraft) },
                         enabled = !isTestingConnection,
@@ -363,21 +454,62 @@ fun SettingsScreen(
                             .weight(1f)
                             .testTag("save_and_test_api_key_button")
                     ) {
-                        Text("Save Key & Test", color = TextPrimary)
+                        if (isTestingConnection) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = TextPrimary, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text("Save & Test", color = TextPrimary)
                     }
-                    if (settings.customApiKey.isNotBlank() || apiKeyDraft.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                apiKeyDraft = ""
-                                onUpdateSettings {
-                                    it.copy(
-                                        customApiKey = "",
-                                        providerMode = AiProviderMode.FIREBASE_AI_LOGIC
-                                    )
+                }
+                if (settings.customApiKey.isNotBlank() || apiKeyDraft.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            apiKeyDraft = ""
+                            pasteNotice = null
+                            onUpdateSettings {
+                                it.copy(
+                                    customApiKey = "",
+                                    providerMode = AiProviderMode.FIREBASE_AI_LOGIC
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Clear Saved API Key & Reset to Firebase AI", color = CoralError)
+                    }
+                }
+
+                if (!connectionTestMessage.isNullOrBlank() || isTestingConnection) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val statusMsg = connectionTestMessage ?: "कनेक्शन टेस्ट हो रहा है..."
+                    val isSuccess = statusMsg.contains("सफल") || statusMsg.startsWith("✓")
+                    val borderCol = when {
+                        isTestingConnection -> LuminousCyan
+                        isSuccess -> EmeraldOnline
+                        else -> CoralError
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = borderCol.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, borderCol.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = statusMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                            if (!isTestingConnection && !isSuccess && settings.providerMode != AiProviderMode.FIREBASE_AI_LOGIC) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = onSwitchToFirebaseAi,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Use Default Firebase AI (बिना Key के चलाएं)", color = LuminousCyan)
                                 }
                             }
-                        ) {
-                            Text("Clear Key", color = CoralError)
                         }
                     }
                 }
@@ -463,7 +595,15 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
-                    onClick = onTestConnection,
+                    onClick = {
+                        if (apiKeyDraft.isNotBlank() &&
+                            (settings.providerMode == AiProviderMode.CUSTOM_API_KEY || apiKeyDraft.trim() != settings.customApiKey)
+                        ) {
+                            onSaveApiKeyAndTest(apiKeyDraft, restModelDraft)
+                        } else {
+                            onTestConnection()
+                        }
+                    },
                     enabled = !isTestingConnection,
                     colors = ButtonDefaults.buttonColors(containerColor = LuminousCyan),
                     modifier = Modifier

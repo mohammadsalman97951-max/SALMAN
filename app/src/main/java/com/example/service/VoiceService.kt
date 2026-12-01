@@ -14,15 +14,20 @@ class VoiceService(context: Context) {
     val availableVoices: StateFlow<List<TtsVoiceOption>> = textToSpeech.availableVoices
     val ttsError: StateFlow<String?> = textToSpeech.ttsError
 
+    fun buildSpeechDialogIntent(settings: YesminSettings) =
+        speechRecognition.buildSpeechDialogIntent(settings.language.speechLocaleTag)
+
     fun startListening(
         settings: YesminSettings,
         onResult: (String) -> Unit,
+        onFallbackDialog: (() -> Unit)? = null,
         onError: (String) -> Unit
     ) {
         textToSpeech.stop()
         speechRecognition.startListening(
             languageTag = settings.language.speechLocaleTag,
             onResult = onResult,
+            onFallbackDialog = onFallbackDialog,
             onError = onError
         )
     }

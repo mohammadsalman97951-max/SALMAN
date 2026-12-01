@@ -115,6 +115,7 @@ fun HomeScreen(
     onRepeatLast: () -> Unit,
     onSpeakText: (String) -> Unit,
     onRetryLast: () -> Unit,
+    onSwitchToFirebaseAi: () -> Unit,
     onSendQuickPrompt: (String) -> Unit,
     onNavigateTab: (AppTab) -> Unit,
     onOpenTool: (ToolRoute) -> Unit
@@ -446,6 +447,11 @@ fun HomeScreen(
                                     }
                                     OutlinedButton(onClick = { onNavigateTab(AppTab.SETTINGS) }) {
                                         Text("AI Settings", color = LuminousCyan)
+                                    }
+                                    if (settings.providerMode != AiProviderMode.FIREBASE_AI_LOGIC) {
+                                        OutlinedButton(onClick = onSwitchToFirebaseAi) {
+                                            Text("Default AI", color = EmeraldOnline)
+                                        }
                                     }
                                 }
                             }

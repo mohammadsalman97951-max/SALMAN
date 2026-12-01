@@ -51,7 +51,15 @@ class PrivacyManager(context: Context) {
         }.getOrDefault(GeminiModelOption.GEMINI_3_8_FLASH)
 
         val encryptedKey = prefs.getString("custom_api_key_enc", "").orEmpty()
-        val decryptedKey = if (encryptedKey.isNotEmpty()) decryptSecret(encryptedKey) else ""
+        val rawDecryptedKey = if (encryptedKey.isNotEmpty()) decryptSecret(encryptedKey) else ""
+        val sanitizedKey = normalizeApiKey(rawDecryptedKey)
+        val hasValidKeyFormat = sanitizedKey.startsWith("AIza") && sanitizedKey.length >= 25
+        val effectiveKey = if (hasValidKeyFormat) sanitizedKey else ""
+        val effectiveProvider = if (provider == AiProviderMode.CUSTOM_API_KEY && effectiveKey.isBlank()) {
+            AiProviderMode.FIREBASE_AI_LOGIC
+        } else {
+            provider
+        }
 
         val customRestModelId = prefs.getString("custom_rest_model_id", "gemini-2.5-flash")
             ?.ifBlank { "gemini-2.5-flash" } ?: "gemini-2.5-flash"
@@ -60,8 +68,8 @@ class PrivacyManager(context: Context) {
             userName = prefs.getString("user_name", "Dost") ?: "Dost",
             personality = personality,
             language = language,
-            providerMode = provider,
-            customApiKey = decryptedKey,
+            providerMode = effectiveProvider,
+            customApiKey = effectiveKey,
             backendProxyUrl = prefs.getString("backend_proxy_url", "").orEmpty(),
             selectedModel = model,
             customRestModelId = customRestModelId,
@@ -78,10 +86,18 @@ class PrivacyManager(context: Context) {
         )
     }
 
+    private fun normalizeApiKey(raw: String): String {
+        return raw
+            .trim()
+            .removePrefix("GEMINI_API_KEY=")
+            .trim('"', '\'', ' ')
+            .replace(Regex("\\s+"), "")
+    }
+
     fun updateSettings(transform: (YesminSettings) -> YesminSettings) {
         val rawUpdated = transform(_settings.value)
         val updated = rawUpdated.copy(
-            customApiKey = rawUpdated.customApiKey.trim(),
+            customApiKey = normalizeApiKey(rawUpdated.customApiKey),
             backendProxyUrl = rawUpdated.backendProxyUrl.trim(),
             customRestModelId = rawUpdated.customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
         )
@@ -200,7 +216,7 @@ class PrivacyManager(context: Context) {
     }
 
     private fun encryptSecret(plainText: String): String {
-        val trimmed = plainText.trim()
+        val trimmed = normalizeApiKey(plainText)
         if (trimmed.isEmpty()) return ""
         return try {
             val key = getOrCreateKey()
@@ -211,7 +227,12 @@ class PrivacyManager(context: Context) {
                 val cipherBytes = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
                 val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
                 val dataB64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP)
-                "gcm:$ivB64:$dataB64"
+                val candidate = "gcm:$ivB64:$dataB64"
+                if (decryptSecret(candidate) == trimmed) {
+                    candidate
+                } else {
+                    encodePrivateFallback(trimmed)
+                }
             } else {
                 encodePrivateFallback(trimmed)
             }

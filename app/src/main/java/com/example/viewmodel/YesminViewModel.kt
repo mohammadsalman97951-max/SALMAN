@@ -342,7 +342,6 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: Exception) {
                 val friendly = geminiService.toFriendlyHindiError(e)
                 _chatState.value = AiTaskState.Error(friendly)
-                _statusBanner.value = friendly
             }
         }
     }
@@ -356,13 +355,17 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun startVoiceListening(onPermissionMissing: (() -> Unit)? = null) {
+    fun startVoiceListening(
+        onPermissionMissing: (() -> Unit)? = null,
+        onFallbackDialog: (() -> Unit)? = null
+    ) {
         val currentSettings = settings.value
         voiceService.startListening(
             settings = currentSettings,
             onResult = { spoken ->
                 sendChatMessage(spoken)
             },
+            onFallbackDialog = onFallbackDialog,
             onError = { err ->
                 if (err.contains("Permission", ignoreCase = true) || err.contains("अनुमति")) {
                     onPermissionMissing?.invoke()
@@ -700,12 +703,72 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Settings, Memory & Diagnostics ---
 
+    private fun cleanApiKeyInput(raw: String): String {
+        return raw
+            .trim()
+            .removePrefix("GEMINI_API_KEY=")
+            .trim('"', '\'', ' ')
+            .replace(Regex("\\s+"), "")
+    }
+
+    private fun isValidGeminiKeyFormat(key: String): Boolean {
+        return key.startsWith("AIza") && key.length >= 25
+    }
+
+    fun switchToDefaultFirebaseAi(testNow: Boolean = true) {
+        privacyManager.updateSettings {
+            it.copy(providerMode = AiProviderMode.FIREBASE_AI_LOGIC)
+        }
+        _chatState.value = AiTaskState.Idle
+        _connectionTestMessage.value = "✓ Default Firebase AI Logic (Keyless) चालू कर दिया गया।"
+        _statusBanner.value = "Default Firebase AI Logic चालू हो गया।"
+        if (testNow) {
+            testGeminiConnection()
+        }
+    }
+
+    fun saveApiKeyOnly(apiKey: String, customRestModelId: String, silentIfBlank: Boolean = false) {
+        val cleanKey = cleanApiKeyInput(apiKey)
+        val cleanModel = customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
+        if (cleanKey.isBlank()) {
+            if (!silentIfBlank) {
+                _connectionTestMessage.value = "कृपया पहले अपनी Gemini API Key बॉक्स में पेस्ट करें।"
+                _statusBanner.value = "API Key खाली है।"
+            }
+            return
+        }
+        if (!isValidGeminiKeyFormat(cleanKey)) {
+            if (!silentIfBlank) {
+                _connectionTestMessage.value =
+                    "यह सही Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)। बिना Key के चलाने के लिए 'Use Default Firebase AI' चुनें।"
+                _statusBanner.value = "कृपया सही 'AIza...' Gemini API Key डालें।"
+            }
+            return
+        }
+        privacyManager.updateSettings {
+            it.copy(
+                providerMode = AiProviderMode.CUSTOM_API_KEY,
+                customApiKey = cleanKey,
+                customRestModelId = cleanModel
+            )
+        }
+        val tail = cleanKey.takeLast(4)
+        _connectionTestMessage.value = "✓ Gemini API Key (...$tail) सेव हो गई है। अब कनेक्शन टेस्ट करें।"
+        _statusBanner.value = "API Key (...$tail) सेव हो गई।"
+    }
+
     fun saveApiKeyAndTest(apiKey: String, customRestModelId: String) {
-        val cleanKey = apiKey.trim()
+        val cleanKey = cleanApiKeyInput(apiKey)
         val cleanModel = customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
         if (cleanKey.isBlank()) {
             _connectionTestMessage.value = "कृपया पहले अपनी Gemini API Key बॉक्स में पेस्ट करें।"
             _statusBanner.value = "API Key खाली है।"
+            return
+        }
+        if (!isValidGeminiKeyFormat(cleanKey)) {
+            _connectionTestMessage.value =
+                "यह सही Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)। बिना Key के चलाने के लिए 'Use Default Firebase AI' चुनें।"
+            _statusBanner.value = "कृपया सही 'AIza...' Gemini API Key डालें।"
             return
         }
         privacyManager.updateSettings {
@@ -724,10 +787,11 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             _isTestingConnection.value = true
             _connectionTestMessage.value = "कनेक्शन टेस्ट हो रहा है..."
             val res = geminiService.testConnection(settings.value)
-            _connectionTestMessage.value = res.fold(
+            val resultMsg = res.fold(
                 onSuccess = { it },
                 onFailure = { it.message ?: "कनेक्शन विफल रहा।" }
             )
+            _connectionTestMessage.value = resultMsg
             _isTestingConnection.value = false
             _isOnline.value = geminiService.isOnline()
         }
