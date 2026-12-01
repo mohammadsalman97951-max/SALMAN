@@ -31,6 +31,10 @@ if [ -z "$ANDROID_HOME" ]; then
 fi
 
 echo "[*] ANDROID_HOME = $ANDROID_HOME"
+if [ ! -f debug.keystore ]; then
+  echo "[*] Generating debug.keystore..."
+  keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+fi
 echo "[*] Building Debug APK (--no-daemon for low RAM)..."
 
 gradle assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx1536m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=2
