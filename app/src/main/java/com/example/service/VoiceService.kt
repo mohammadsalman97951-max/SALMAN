@@ -12,6 +12,7 @@ class VoiceService(context: Context) {
     val partialTranscript: StateFlow<String> = speechRecognition.partialText
     val isSpeaking: StateFlow<Boolean> = textToSpeech.isSpeaking
     val availableVoices: StateFlow<List<TtsVoiceOption>> = textToSpeech.availableVoices
+    val ttsError: StateFlow<String?> = textToSpeech.ttsError
 
     fun startListening(
         settings: YesminSettings,
@@ -56,6 +57,10 @@ class VoiceService(context: Context) {
             preferredVoiceName = settings.preferredVoiceName,
             localeTag = settings.language.speechLocaleTag
         )
+    }
+
+    fun openSystemTtsSettings() {
+        textToSpeech.openSystemTtsSettings()
     }
 
     fun shutdown() {

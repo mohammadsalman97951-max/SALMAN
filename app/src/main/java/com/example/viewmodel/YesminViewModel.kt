@@ -16,6 +16,7 @@ import com.example.data.PrivacyManager
 import com.example.data.ReminderService
 import com.example.data.YesminDatabase
 import com.example.model.ActionSuggestionType
+import com.example.model.AiProviderMode
 import com.example.model.AppTab
 import com.example.model.PendingConfirmation
 import com.example.model.ToolRoute
@@ -77,6 +78,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     val isListening: StateFlow<Boolean> = voiceService.isListening
     val partialTranscript: StateFlow<String> = voiceService.partialTranscript
     val isSpeaking: StateFlow<Boolean> = voiceService.isSpeaking
+    val ttsError: StateFlow<String?> = voiceService.ttsError
     val isAccessibilityConnected: StateFlow<Boolean> = YesminAccessibilityService.isConnected
 
     val chatMessages: StateFlow<List<ChatMessageEntity>> = memoryService.chatMessages
@@ -149,6 +151,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     val screenReadoutResult: StateFlow<String> = _screenReadoutResult.asStateFlow()
 
     private var chatJob: Job? = null
+    private var lastUserPrompt: String = ""
 
     fun refreshConnectivityAndApps() {
         _isOnline.value = geminiService.isOnline()
@@ -220,9 +223,16 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Chat & Voice ---
 
+    fun retryLastPrompt() {
+        if (lastUserPrompt.isNotBlank()) {
+            sendChatMessage(lastUserPrompt)
+        }
+    }
+
     fun sendChatMessage(rawPrompt: String, switchToChatTab: Boolean = false) {
         val prompt = rawPrompt.trim()
         if (prompt.isEmpty()) return
+        lastUserPrompt = prompt
         if (switchToChatTab) {
             _currentTab.value = AppTab.CHAT
         }
@@ -294,7 +304,12 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             _chatState.value = AiTaskState.Loading
             try {
                 val history = if (currentSettings.memoryEnabled) {
-                    memoryService.getRecentConversation(10)
+                    val recent = memoryService.getRecentConversation(12)
+                    if (recent.lastOrNull()?.role == "user" && recent.lastOrNull()?.content == prompt) {
+                        recent.dropLast(1)
+                    } else {
+                        recent
+                    }
                 } else {
                     emptyList()
                 }
@@ -308,11 +323,15 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 aiService.streamConversation(
                     settings = currentSettings,
                     memorySummary = memoryContext,
-                    history = history.dropLast(1), // exclude just-saved current prompt
+                    history = history,
                     userPrompt = prompt
                 ).collect { accumulated ->
                     finalReply = accumulated
                     _chatState.value = AiTaskState.Streaming(accumulated)
+                }
+
+                if (finalReply.isBlank()) {
+                    throw IllegalStateException("Gemini से कोई उत्तर नहीं आया। कृपया फिर से कोशिश करें।")
                 }
 
                 memoryService.saveMessage("model", finalReply)
@@ -323,6 +342,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: Exception) {
                 val friendly = geminiService.toFriendlyHindiError(e)
                 _chatState.value = AiTaskState.Error(friendly)
+                _statusBanner.value = friendly
             }
         }
     }
@@ -331,9 +351,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         if (!currentSettings.autoSpeakReplies) return
         voiceService.speakReply(reply, currentSettings) {
             if (settings.value.continuousVoiceMode) {
-                viewModelScope.launch {
-                    startVoiceListening()
-                }
+                startVoiceListening()
             }
         }
     }
@@ -362,10 +380,38 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         voiceService.stopSpeaking()
     }
 
+    fun speakMessage(text: String) {
+        if (text.isBlank()) return
+        voiceService.speakReply(text, settings.value)
+        if (voiceService.textToSpeech.isMediaVolumeMuted()) {
+            _statusBanner.value = "फोन का मीडिया वॉल्यूम 0 है — सुनने के लिए आवाज़ तेज़ करें।"
+        }
+    }
+
+    fun testVoiceOutput() {
+        val current = settings.value
+        val sample = "नमस्ते ${current.userName}, मैं आपकी येसमिन हूँ। मेरी आवाज़ बिल्कुल सही काम कर रही है।"
+        voiceService.speakReply(sample, current)
+        if (voiceService.textToSpeech.isMediaVolumeMuted()) {
+            _statusBanner.value = "फोन का मीडिया वॉल्यूम 0 है — कृपया आवाज़ बढ़ाएं।"
+        } else {
+            _statusBanner.value = "येसमिन बोलकर जांच कर रही है..."
+        }
+    }
+
+    fun openSystemTtsSettings() {
+        voiceService.openSystemTtsSettings()
+    }
+
     fun repeatLastVoiceReply() {
         val ok = voiceService.repeatLastReply(settings.value)
         if (!ok) {
-            _statusBanner.value = "अभी दोहराने के लिए कोई पिछला उत्तर नहीं है।"
+            val latestModelReply = chatMessages.value.lastOrNull { it.role != "user" }?.content
+            if (!latestModelReply.isNullOrBlank()) {
+                voiceService.speakReply(latestModelReply, settings.value)
+            } else {
+                _statusBanner.value = "अभी दोहराने के लिए कोई पिछला उत्तर नहीं है।"
+            }
         }
     }
 
@@ -653,6 +699,25 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // --- Settings, Memory & Diagnostics ---
+
+    fun saveApiKeyAndTest(apiKey: String, customRestModelId: String) {
+        val cleanKey = apiKey.trim()
+        val cleanModel = customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
+        if (cleanKey.isBlank()) {
+            _connectionTestMessage.value = "कृपया पहले अपनी Gemini API Key बॉक्स में पेस्ट करें।"
+            _statusBanner.value = "API Key खाली है।"
+            return
+        }
+        privacyManager.updateSettings {
+            it.copy(
+                providerMode = AiProviderMode.CUSTOM_API_KEY,
+                customApiKey = cleanKey,
+                customRestModelId = cleanModel
+            )
+        }
+        _statusBanner.value = "Gemini API Key सेव हो गई — कनेक्शन टेस्ट हो रहा है..."
+        testGeminiConnection()
+    }
 
     fun testGeminiConnection() {
         viewModelScope.launch {

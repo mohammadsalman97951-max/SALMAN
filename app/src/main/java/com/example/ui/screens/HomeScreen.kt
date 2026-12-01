@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CameraAlt
@@ -36,10 +38,15 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -61,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.AiProviderMode
 import com.example.model.AppTab
 import com.example.model.ToolRoute
 import com.example.model.YesminSettings
@@ -69,7 +77,9 @@ import com.example.ui.components.YesminAnimatedOrb
 import com.example.ui.components.YesminHeaderBar
 import com.example.ui.components.YesminStatusPill
 import com.example.ui.theme.CompanionRose
+import com.example.ui.theme.CoralError
 import com.example.ui.theme.ElectricViolet
+import com.example.viewmodel.AiTaskState
 import com.example.ui.theme.EmeraldOnline
 import com.example.ui.theme.LuminousCyan
 import com.example.ui.theme.NebulaBorder
@@ -98,9 +108,13 @@ fun HomeScreen(
     isSpeaking: Boolean,
     isThinking: Boolean,
     partialTranscript: String,
+    chatState: AiTaskState,
+    ttsError: String?,
     onMicToggle: () -> Unit,
     onStopSpeaking: () -> Unit,
     onRepeatLast: () -> Unit,
+    onSpeakText: (String) -> Unit,
+    onRetryLast: () -> Unit,
     onSendQuickPrompt: (String) -> Unit,
     onNavigateTab: (AppTab) -> Unit,
     onOpenTool: (ToolRoute) -> Unit
@@ -149,17 +163,25 @@ fun HomeScreen(
                 )
             )
     ) {
+        val activeModelLabel = if (settings.providerMode == AiProviderMode.CUSTOM_API_KEY) {
+            settings.customRestModelId
+        } else {
+            settings.selectedModel.modelId
+        }
         YesminHeaderBar(
             title = "YESMIN AI",
-            subtitle = "${settings.personality.displayName} • ${settings.selectedModel.modelId}",
+            subtitle = "${settings.personality.displayName} • $activeModelLabel",
             trailingContent = {
                 YesminStatusPill(isOnline = isOnline)
             }
         )
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -341,6 +363,93 @@ fun HomeScreen(
                                 contentDescription = "Send prompt",
                                 tint = ObsidianBlack
                             )
+                        }
+                    }
+                }
+            }
+
+            // Live Yesmin Reply / Error Card directly on Home
+            if (chatState !is AiTaskState.Idle) {
+                item {
+                    val border = when (chatState) {
+                        is AiTaskState.Error -> CoralError
+                        is AiTaskState.Success, is AiTaskState.Streaming -> LuminousCyan
+                        else -> ElectricViolet
+                    }
+                    NebulaCard(
+                        borderColor = border,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 620.dp)
+                    ) {
+                        when (chatState) {
+                            is AiTaskState.Loading -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = LuminousCyan,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "येसमिन जवाब तैयार कर रही है...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            is AiTaskState.Streaming -> {
+                                Text("Yesmin AI:", style = MaterialTheme.typography.labelSmall, color = LuminousCyan)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(chatState.partialText, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            }
+                            is AiTaskState.Success -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Yesmin AI:", style = MaterialTheme.typography.labelSmall, color = LuminousCyan)
+                                    IconButton(
+                                        onClick = { onSpeakText(chatState.text) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = "Speak reply",
+                                            tint = LuminousCyan
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(chatState.text, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                if (!ttsError.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(ttsError, style = MaterialTheme.typography.bodySmall, color = CoralError)
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(onClick = { onNavigateTab(AppTab.CHAT) }) {
+                                    Text("Chat में पूरी बातचीत देखें", color = LuminousCyan)
+                                }
+                            }
+                            is AiTaskState.Error -> {
+                                Text("कनेक्शन / AI त्रुटि:", style = MaterialTheme.typography.labelSmall, color = CoralError)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(chatState.message, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = onRetryLast,
+                                        colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet)
+                                    ) {
+                                        Text("फिर कोशिश करें (Retry)")
+                                    }
+                                    OutlinedButton(onClick = { onNavigateTab(AppTab.SETTINGS) }) {
+                                        Text("AI Settings", color = LuminousCyan)
+                                    }
+                                }
+                            }
+                            else -> {}
                         }
                     }
                 }

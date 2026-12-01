@@ -54,24 +54,54 @@ class GeminiService(private val context: Context) {
             .build()
     }
 
+    private val resolvedRestModelByKey = mutableMapOf<String, String>()
+
     private val _diagnostics = MutableStateFlow<List<AiDiagnosticEntry>>(emptyList())
     val diagnostics: StateFlow<List<AiDiagnosticEntry>> = _diagnostics.asStateFlow()
 
+    @Suppress("DEPRECATION")
     fun isOnline(): Boolean {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val network = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(network) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val network = cm.activeNetwork
+            if (network != null) {
+                val caps = cm.getNetworkCapabilities(network)
+                if (caps != null) {
+                    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                }
+            }
+            cm.activeNetworkInfo?.isConnected == true
         } catch (_: Exception) {
-            false
+            true // Do not falsely block Gemini calls if ConnectivityManager query throws
         }
     }
 
     private fun recordDiagnostic(status: String, detail: String, isError: Boolean) {
         val entry = AiDiagnosticEntry(status = status, detail = detail, isError = isError)
         _diagnostics.value = (listOf(entry) + _diagnostics.value).take(15)
+    }
+
+    private fun sanitizeAlternatingHistory(raw: List<ChatMessageEntity>): List<ChatMessageEntity> {
+        val cleaned = mutableListOf<ChatMessageEntity>()
+        for (msg in raw) {
+            if (msg.content.isBlank()) continue
+            val normalizedRole = if (msg.role == "user") "user" else "model"
+            if (cleaned.isEmpty() && normalizedRole != "user") continue
+            if (cleaned.isNotEmpty() && cleaned.last().role == normalizedRole) {
+                // Keep the latest message of the same role to preserve strict user/model alternation
+                cleaned[cleaned.lastIndex] = msg.copy(role = normalizedRole)
+            } else {
+                cleaned.add(msg.copy(role = normalizedRole))
+            }
+        }
+        // History passed to startChat must end with "model" so the next turn is "user"
+        if (cleaned.isNotEmpty() && cleaned.last().role == "user") {
+            cleaned.removeAt(cleaned.lastIndex)
+        }
+        return cleaned
     }
 
     private fun buildFirebaseModel(settings: YesminSettings, systemPrompt: String) =
@@ -96,27 +126,50 @@ class GeminiService(private val context: Context) {
             throw IOException(msg)
         }
 
+        val safeHistory = sanitizeAlternatingHistory(history)
+
         when (settings.providerMode) {
             AiProviderMode.FIREBASE_AI_LOGIC -> {
                 val model = buildFirebaseModel(settings, systemPrompt)
-                val firebaseHistory: List<Content> = history.map { msg ->
-                    content(role = if (msg.role == "user") "user" else "model") {
+                val firebaseHistory: List<Content> = safeHistory.map { msg ->
+                    content(role = msg.role) {
                         text(msg.content)
                     }
                 }
                 val chat = model.startChat(history = firebaseHistory)
                 val fullReply = StringBuilder()
-                withTimeout(60_000L) {
-                    chat.sendMessageStream(userPrompt).collect { chunk ->
-                        val part = chunk.text.orEmpty()
-                        if (part.isNotEmpty()) {
-                            fullReply.append(part)
-                            emit(fullReply.toString())
+                var streamFailedBeforeOutput = false
+                try {
+                    withTimeout(60_000L) {
+                        chat.sendMessageStream(userPrompt).collect { chunk ->
+                            val part = chunk.text.orEmpty()
+                            if (part.isNotEmpty()) {
+                                fullReply.append(part)
+                                emit(fullReply.toString())
+                            }
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (fullReply.isBlank()) {
+                        Log.w(TAG, "Stream failed before emitting, falling back to unary generateContent", e)
+                        streamFailedBeforeOutput = true
+                    } else {
+                        throw e
+                    }
                 }
-                if (fullReply.isBlank()) {
-                    throw IllegalStateException("Gemini से खाली उत्तर मिला। कृपया फिर से प्रयास करें।")
+
+                if (fullReply.isBlank() || streamFailedBeforeOutput) {
+                    val fallbackChat = model.startChat(history = firebaseHistory)
+                    val response = withTimeout(60_000L) {
+                        fallbackChat.sendMessage(userPrompt)
+                    }
+                    val fallbackText = response.text.orEmpty()
+                    if (fallbackText.isBlank()) {
+                        throw IllegalStateException("Gemini से खाली उत्तर मिला। कृपया फिर से प्रयास करें।")
+                    }
+                    emit(fallbackText)
                 }
                 recordDiagnostic("Firebase AI OK", "Model: ${settings.selectedModel.modelId}", false)
             }
@@ -125,18 +178,19 @@ class GeminiService(private val context: Context) {
                 if (settings.customApiKey.isBlank()) {
                     throw IllegalStateException("कृपया Settings में अपना Gemini API Key दर्ज करें या Firebase AI Logic चुनें।")
                 }
+                val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                 val reply = callDirectGeminiRestWithRetry(
                     apiKey = settings.customApiKey,
-                    modelId = settings.selectedModel.modelId,
+                    modelId = restModel,
                     systemPrompt = systemPrompt,
-                    history = history,
+                    history = safeHistory,
                     userPrompt = userPrompt,
                     bitmap = null,
                     temperature = settings.temperature,
                     maxTokens = settings.maxTokens
                 )
                 emit(reply)
-                recordDiagnostic("Custom Key OK", "Model: ${settings.selectedModel.modelId}", false)
+                recordDiagnostic("Custom Key OK", "Model: $restModel", false)
             }
 
             AiProviderMode.BACKEND_PROXY -> {
@@ -184,9 +238,10 @@ class GeminiService(private val context: Context) {
                     if (settings.customApiKey.isBlank()) {
                         throw IllegalStateException("Gemini API Key खाली है। Settings में सेट करें।")
                     }
+                    val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                     callDirectGeminiRestWithRetry(
                         apiKey = settings.customApiKey,
-                        modelId = settings.selectedModel.modelId,
+                        modelId = restModel,
                         systemPrompt = systemPrompt,
                         history = emptyList(),
                         userPrompt = prompt,
@@ -247,9 +302,10 @@ class GeminiService(private val context: Context) {
                     if (settings.customApiKey.isBlank()) {
                         throw IllegalStateException("Gemini API Key खाली है।")
                     }
+                    val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                     callDirectGeminiRestWithRetry(
                         apiKey = settings.customApiKey,
-                        modelId = settings.selectedModel.modelId,
+                        modelId = restModel,
                         systemPrompt = systemPrompt,
                         history = emptyList(),
                         userPrompt = prompt,
@@ -294,10 +350,14 @@ class GeminiService(private val context: Context) {
                 "सर्वर से जवाब आने में 60 सेकंड से ज़्यादा समय लगा। कृपया नेटवर्क जांचें और फिर कोशिश करें।"
             !isOnline() || e is IOException ->
                 "इंटरनेट या नेटवर्क समस्या है। कृपया अपना मोबाइल डेटा/Wi-Fi जांचें।"
-            raw.contains("403") || raw.contains("App Check", ignoreCase = true) ->
-                "App Check या API अनुमति त्रुटि (403)। Settings में कनेक्शन टेस्ट करें या Firebase AI Logic जांचें।"
-            raw.contains("401") || raw.contains("API_KEY_INVALID", ignoreCase = true) ->
+            raw.contains("400") && raw.contains("API_KEY_INVALID", ignoreCase = true) ->
+                "आपकी Gemini API Key गलत या अमान्य है। कृपया Google AI Studio से सही Key कॉपी करके Settings में Save करें।"
+            raw.contains("401") || raw.contains("API_KEY_INVALID", ignoreCase = true) || raw.contains("API key not valid", ignoreCase = true) ->
                 "API Key गलत या अमान्य है। कृपया Settings में सही Key डालें या Firebase AI Logic चुनें।"
+            raw.contains("403") || raw.contains("App Check", ignoreCase = true) ->
+                "App Check या API अनुमति त्रुटि (403)। Settings में अपनी Personal API Key सेव करें या कनेक्शन टेस्ट करें।"
+            raw.contains("404") ->
+                "चुना गया Gemini मॉडल इस API Key पर उपलब्ध नहीं है (404)। Settings में 'gemini-2.5-flash' चुनकर दोबारा टेस्ट करें।"
             raw.contains("429") || raw.contains("quota", ignoreCase = true) ->
                 "AI उपयोग सीमा (Quota) अभी पूरी हो गई है। थोड़ी देर बाद प्रयास करें।"
             else ->
@@ -333,7 +393,37 @@ class GeminiService(private val context: Context) {
         temperature: Float,
         maxTokens: Int
     ): String = withContext(Dispatchers.IO) {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=${apiKey.trim()}"
+        val cleanKey = apiKey.trim()
+        val effectiveModel = resolvedRestModelByKey[cleanKey]
+            ?: modelId.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
+
+        val payload = buildRestPayload(systemPrompt, history, userPrompt, bitmap, temperature, maxTokens)
+        val firstResponse = executeRestGenerate(cleanKey, effectiveModel, payload)
+        if (firstResponse.first == 404) {
+            val discovered = discoverAvailableFlashModel(cleanKey)
+            if (discovered != null && discovered != effectiveModel) {
+                resolvedRestModelByKey[cleanKey] = discovered
+                val retryResponse = executeRestGenerate(cleanKey, discovered, payload)
+                if (retryResponse.first in 200..299) {
+                    return@withContext parseRestText(retryResponse.second)
+                }
+                throw IllegalStateException("HTTP ${retryResponse.first}: ${retryResponse.second.take(240)}")
+            }
+        }
+        if (firstResponse.first !in 200..299) {
+            throw IllegalStateException("HTTP ${firstResponse.first}: ${firstResponse.second.take(240)}")
+        }
+        parseRestText(firstResponse.second)
+    }
+
+    private fun buildRestPayload(
+        systemPrompt: String,
+        history: List<ChatMessageEntity>,
+        userPrompt: String,
+        bitmap: Bitmap?,
+        temperature: Float,
+        maxTokens: Int
+    ): JSONObject {
         val contentsArray = JSONArray()
         history.takeLast(10).forEach { msg ->
             contentsArray.put(JSONObject().apply {
@@ -364,7 +454,7 @@ class GeminiService(private val context: Context) {
             put("parts", currentParts)
         })
 
-        val payload = JSONObject().apply {
+        return JSONObject().apply {
             put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             put("contents", contentsArray)
             put("generationConfig", JSONObject().apply {
@@ -372,27 +462,75 @@ class GeminiService(private val context: Context) {
                 put("maxOutputTokens", maxTokens)
             })
         }
+    }
 
+    private fun executeRestGenerate(apiKey: String, modelId: String, payload: JSONObject): Pair<Int, String> {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
         val request = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
+        return httpClient.newCall(request).execute().use { response ->
+            response.code to (response.body?.string().orEmpty())
+        }
+    }
 
-        httpClient.newCall(request).execute().use { response ->
-            val bodyStr = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code}: ${bodyStr.take(200)}")
+    private fun parseRestText(bodyStr: String): String {
+        val json = JSONObject(bodyStr)
+        val candidates = json.optJSONArray("candidates")
+        val first = candidates?.optJSONObject(0)
+        val content = first?.optJSONObject("content")
+        val parts = content?.optJSONArray("parts")
+        val text = parts?.optJSONObject(0)?.optString("text").orEmpty()
+        if (text.isBlank()) {
+            throw IllegalStateException("Gemini REST से खाली जवाब मिला।")
+        }
+        return text
+    }
+
+    private fun discoverAvailableFlashModel(apiKey: String): String? {
+        return try {
+            val req = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val models = json.optJSONArray("models") ?: return null
+                val candidates = mutableListOf<String>()
+                for (i in 0 until models.length()) {
+                    val m = models.optJSONObject(i) ?: continue
+                    val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
+                    var supportsGenerate = false
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") {
+                            supportsGenerate = true
+                            break
+                        }
+                    }
+                    if (!supportsGenerate) continue
+                    val name = m.optString("name").removePrefix("models/")
+                    if (name.contains("gemini", ignoreCase = true) &&
+                        !name.contains("embedding", ignoreCase = true)
+                    ) {
+                        candidates.add(name)
+                    }
+                }
+                val preferredOrder = listOf(
+                    "gemini-2.5-flash",
+                    "gemini-2.5-flash-lite",
+                    "gemini-2.0-flash",
+                    "gemini-2.0-flash-lite",
+                    "gemini-1.5-flash"
+                )
+                preferredOrder.firstOrNull { pref -> candidates.any { it == pref } }
+                    ?: candidates.firstOrNull { it.contains("flash", ignoreCase = true) }
+                    ?: candidates.firstOrNull()
             }
-            val json = JSONObject(bodyStr)
-            val candidates = json.optJSONArray("candidates")
-            val first = candidates?.optJSONObject(0)
-            val content = first?.optJSONObject("content")
-            val parts = content?.optJSONArray("parts")
-            val text = parts?.optJSONObject(0)?.optString("text").orEmpty()
-            if (text.isBlank()) {
-                throw IllegalStateException("Gemini REST से खाली जवाब मिला।")
-            }
-            text
+        } catch (e: Exception) {
+            Log.w(TAG, "Model discovery failed", e)
+            null
         }
     }
 

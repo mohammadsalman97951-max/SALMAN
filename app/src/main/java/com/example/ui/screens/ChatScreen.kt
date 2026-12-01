@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInNew
@@ -85,12 +86,15 @@ fun ChatScreen(
     isListening: Boolean,
     isSpeaking: Boolean,
     partialTranscript: String,
+    ttsError: String?,
     onSendMessage: (String) -> Unit,
     onMicToggle: () -> Unit,
     onStopSpeaking: () -> Unit,
     onRepeatLast: () -> Unit,
+    onSpeakText: (String) -> Unit,
     onToggleContinuousVoice: (Boolean) -> Unit,
     onClearChat: () -> Unit,
+    onRetryLast: () -> Unit,
     onExecuteAction: (YesminActionSuggestion) -> Unit
 ) {
     var inputText by rememberSaveable { mutableStateOf("") }
@@ -226,7 +230,11 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
-                        ChatBubble(msg = msg, onExecuteAction = onExecuteAction)
+                        ChatBubble(
+                            msg = msg,
+                            onSpeakText = onSpeakText,
+                            onExecuteAction = onExecuteAction
+                        )
                     }
 
                     when (chatState) {
@@ -254,6 +262,7 @@ fun ChatScreen(
                             item {
                                 ChatBubble(
                                     msg = ChatMessageEntity(role = "model", content = chatState.partialText),
+                                    onSpeakText = onSpeakText,
                                     onExecuteAction = onExecuteAction
                                 )
                             }
@@ -266,12 +275,20 @@ fun ChatScreen(
                                     border = BorderStroke(1.dp, CoralError.copy(alpha = 0.5f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = chatState.message,
-                                        color = TextPrimary,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.padding(12.dp)
-                                    )
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text(
+                                            text = chatState.message,
+                                            color = TextPrimary,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(
+                                            onClick = onRetryLast,
+                                            colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet)
+                                        ) {
+                                            Text("फिर से कोशिश करें (Retry)", color = TextPrimary)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -281,7 +298,20 @@ fun ChatScreen(
             }
         }
 
-        // Voice partial preview
+        // Voice partial preview or TTS status notice
+        if (!ttsError.isNullOrBlank()) {
+            Surface(
+                color = CoralError.copy(alpha = 0.16f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = ttsError,
+                    color = CoralError,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
         if (isListening || partialTranscript.isNotBlank()) {
             Surface(
                 color = NebulaElevated,
@@ -372,6 +402,7 @@ fun ChatScreen(
 @Composable
 private fun ChatBubble(
     msg: ChatMessageEntity,
+    onSpeakText: (String) -> Unit,
     onExecuteAction: (YesminActionSuggestion) -> Unit
 ) {
     val isUser = msg.role == "user"
@@ -394,11 +425,30 @@ private fun ChatBubble(
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = if (isUser) "आप" else "Yesmin AI",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isUser) LuminousCyan else CompanionRose
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isUser) "आप" else "Yesmin AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isUser) LuminousCyan else CompanionRose
+                    )
+                    if (!isUser && msg.content.isNotBlank()) {
+                        IconButton(
+                            onClick = { onSpeakText(msg.content) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Speak reply aloud",
+                                tint = LuminousCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = msg.content,

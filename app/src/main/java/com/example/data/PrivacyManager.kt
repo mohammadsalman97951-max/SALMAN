@@ -53,6 +53,9 @@ class PrivacyManager(context: Context) {
         val encryptedKey = prefs.getString("custom_api_key_enc", "").orEmpty()
         val decryptedKey = if (encryptedKey.isNotEmpty()) decryptSecret(encryptedKey) else ""
 
+        val customRestModelId = prefs.getString("custom_rest_model_id", "gemini-2.5-flash")
+            ?.ifBlank { "gemini-2.5-flash" } ?: "gemini-2.5-flash"
+
         return YesminSettings(
             userName = prefs.getString("user_name", "Dost") ?: "Dost",
             personality = personality,
@@ -61,6 +64,7 @@ class PrivacyManager(context: Context) {
             customApiKey = decryptedKey,
             backendProxyUrl = prefs.getString("backend_proxy_url", "").orEmpty(),
             selectedModel = model,
+            customRestModelId = customRestModelId,
             temperature = prefs.getFloat("temperature", 0.7f).coerceIn(0f, 1.5f),
             maxTokens = prefs.getInt("max_tokens", 1024).coerceIn(128, 4096),
             memoryEnabled = prefs.getBoolean("memory_enabled", true),
@@ -75,7 +79,12 @@ class PrivacyManager(context: Context) {
     }
 
     fun updateSettings(transform: (YesminSettings) -> YesminSettings) {
-        val updated = transform(_settings.value)
+        val rawUpdated = transform(_settings.value)
+        val updated = rawUpdated.copy(
+            customApiKey = rawUpdated.customApiKey.trim(),
+            backendProxyUrl = rawUpdated.backendProxyUrl.trim(),
+            customRestModelId = rawUpdated.customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
+        )
         _settings.value = updated
         val encryptedKey = if (updated.customApiKey.isNotBlank()) encryptSecret(updated.customApiKey) else ""
         prefs.edit()
@@ -84,8 +93,9 @@ class PrivacyManager(context: Context) {
             .putString("language", updated.language.name)
             .putString("provider_mode", updated.providerMode.name)
             .putString("custom_api_key_enc", encryptedKey)
-            .putString("backend_proxy_url", updated.backendProxyUrl.trim())
+            .putString("backend_proxy_url", updated.backendProxyUrl)
             .putString("selected_model", updated.selectedModel.name)
+            .putString("custom_rest_model_id", updated.customRestModelId)
             .putFloat("temperature", updated.temperature)
             .putInt("max_tokens", updated.maxTokens)
             .putBoolean("memory_enabled", updated.memoryEnabled)
@@ -96,7 +106,7 @@ class PrivacyManager(context: Context) {
             .putString("preferred_voice_name", updated.preferredVoiceName)
             .putBoolean("automation_master", updated.phoneAutomationMasterEnabled)
             .putBoolean("notifications_enabled", updated.notificationsEnabled)
-            .apply()
+            .commit()
     }
 
     fun clearSensitiveKeys() {
@@ -190,24 +200,35 @@ class PrivacyManager(context: Context) {
     }
 
     private fun encryptSecret(plainText: String): String {
+        val trimmed = plainText.trim()
+        if (trimmed.isEmpty()) return ""
         return try {
-            val key = getOrCreateKey() ?: return ""
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key)
-            val iv = cipher.iv
-            val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
-            val dataB64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP)
-            "$ivB64:$dataB64"
+            val key = getOrCreateKey()
+            if (key != null) {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                val iv = cipher.iv
+                val cipherBytes = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+                val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+                val dataB64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP)
+                "gcm:$ivB64:$dataB64"
+            } else {
+                encodePrivateFallback(trimmed)
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Encrypt secret failed", e)
-            ""
+            Log.w(TAG, "Keystore encrypt unavailable, using MODE_PRIVATE fallback", e)
+            encodePrivateFallback(trimmed)
         }
     }
 
     private fun decryptSecret(stored: String): String {
+        if (stored.isBlank()) return ""
+        if (stored.startsWith("obf:")) {
+            return decodePrivateFallback(stored.removePrefix("obf:"))
+        }
+        val payload = if (stored.startsWith("gcm:")) stored.removePrefix("gcm:") else stored
         return try {
-            val parts = stored.split(":")
+            val parts = payload.split(":")
             if (parts.size != 2) return ""
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
@@ -217,6 +238,28 @@ class PrivacyManager(context: Context) {
             String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
         } catch (e: Exception) {
             Log.e(TAG, "Decrypt secret failed", e)
+            ""
+        }
+    }
+
+    private fun encodePrivateFallback(plainText: String): String {
+        val salt = KEYSTORE_ALIAS.toByteArray(Charsets.UTF_8)
+        val input = plainText.toByteArray(Charsets.UTF_8)
+        val out = ByteArray(input.size) { idx ->
+            (input[idx].toInt() xor salt[idx % salt.size].toInt()).toByte()
+        }
+        return "obf:" + Base64.encodeToString(out, Base64.NO_WRAP)
+    }
+
+    private fun decodePrivateFallback(encoded: String): String {
+        return try {
+            val salt = KEYSTORE_ALIAS.toByteArray(Charsets.UTF_8)
+            val data = Base64.decode(encoded, Base64.NO_WRAP)
+            val out = ByteArray(data.size) { idx ->
+                (data[idx].toInt() xor salt[idx % salt.size].toInt()).toByte()
+            }
+            String(out, Charsets.UTF_8)
+        } catch (_: Exception) {
             ""
         }
     }

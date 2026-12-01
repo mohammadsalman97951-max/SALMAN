@@ -126,6 +126,7 @@ data class YesminSettings(
     val customApiKey: String = "",
     val backendProxyUrl: String = "",
     val selectedModel: GeminiModelOption = GeminiModelOption.GEMINI_3_8_FLASH,
+    val customRestModelId: String = "gemini-2.5-flash",
     val temperature: Float = 0.7f,
     val maxTokens: Int = 1024,
     val memoryEnabled: Boolean = true,

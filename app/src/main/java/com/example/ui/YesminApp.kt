@@ -59,6 +59,7 @@ fun YesminApp(
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val partialTranscript by viewModel.partialTranscript.collectAsStateWithLifecycle()
     val isSpeaking by viewModel.isSpeaking.collectAsStateWithLifecycle()
+    val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatState by viewModel.chatState.collectAsStateWithLifecycle()
     val memories by viewModel.memories.collectAsStateWithLifecycle()
@@ -257,9 +258,13 @@ fun YesminApp(
                         isSpeaking = isSpeaking,
                         isThinking = chatState is AiTaskState.Loading || chatState is AiTaskState.Streaming,
                         partialTranscript = partialTranscript,
+                        chatState = chatState,
+                        ttsError = ttsError,
                         onMicToggle = handleMicToggle,
                         onStopSpeaking = { viewModel.stopSpeaking() },
                         onRepeatLast = { viewModel.repeatLastVoiceReply() },
+                        onSpeakText = { viewModel.speakMessage(it) },
+                        onRetryLast = { viewModel.retryLastPrompt() },
                         onSendQuickPrompt = { prompt -> viewModel.sendChatMessage(prompt, switchToChatTab = true) },
                         onNavigateTab = { viewModel.selectTab(it) },
                         onOpenTool = { viewModel.openTool(it) }
@@ -272,16 +277,19 @@ fun YesminApp(
                         isListening = isListening,
                         isSpeaking = isSpeaking,
                         partialTranscript = partialTranscript,
+                        ttsError = ttsError,
                         onSendMessage = { viewModel.sendChatMessage(it) },
                         onMicToggle = handleMicToggle,
                         onStopSpeaking = { viewModel.stopSpeaking() },
                         onRepeatLast = { viewModel.repeatLastVoiceReply() },
+                        onSpeakText = { viewModel.speakMessage(it) },
                         onToggleContinuousVoice = { enabled ->
                             viewModel.privacyManager.updateSettings {
                                 it.copy(continuousVoiceMode = enabled)
                             }
                         },
                         onClearChat = { viewModel.clearChatHistory() },
+                        onRetryLast = { viewModel.retryLastPrompt() },
                         onExecuteAction = { suggestion ->
                             val (_, msg) = viewModel.executeActionSuggestion(suggestion)
                             viewModel.showBanner(msg)
@@ -309,8 +317,14 @@ fun YesminApp(
                         isAccessibilityConnected = isAccessibilityConnected,
                         connectionTestMessage = connectionTestMessage,
                         isTestingConnection = isTestingConnection,
+                        ttsError = ttsError,
+                        isSpeaking = isSpeaking,
                         onUpdateSettings = { transform -> viewModel.privacyManager.updateSettings(transform) },
+                        onSaveApiKeyAndTest = { key, restModel -> viewModel.saveApiKeyAndTest(key, restModel) },
                         onTestConnection = { viewModel.testGeminiConnection() },
+                        onTestVoice = { viewModel.testVoiceOutput() },
+                        onStopVoice = { viewModel.stopSpeaking() },
+                        onOpenSystemTtsSettings = { viewModel.openSystemTtsSettings() },
                         onClearChatHistory = { viewModel.clearChatHistory() },
                         onAddMemory = { viewModel.addManualMemory(it) },
                         onDeleteMemory = { viewModel.deleteMemory(it) },
