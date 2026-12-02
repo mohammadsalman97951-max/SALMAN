@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -42,6 +43,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -107,10 +110,13 @@ fun HomeScreen(
     isListening: Boolean,
     isSpeaking: Boolean,
     isThinking: Boolean,
+    isProcessingAudio: Boolean,
+    micAmplitude: Float,
     partialTranscript: String,
     chatState: AiTaskState,
     ttsError: String?,
     onMicToggle: () -> Unit,
+    onToggleHandsFree: (Boolean) -> Unit,
     onStopSpeaking: () -> Unit,
     onRepeatLast: () -> Unit,
     onSpeakText: (String) -> Unit,
@@ -123,34 +129,34 @@ fun HomeScreen(
     var quickInput by rememberSaveable { mutableStateOf("") }
 
     val quickActions = listOf(
-        HomeQuickAction("Talk to Yesmin", "बात करें", Icons.AutoMirrored.Filled.Chat, ElectricViolet, "qa_talk") {
+        HomeQuickAction("Talk to Yesmin", "Voice & Chat", Icons.AutoMirrored.Filled.Chat, ElectricViolet, "qa_talk") {
             onNavigateTab(AppTab.CHAT)
         },
-        HomeQuickAction("Open Apps", "ऐप्स खोलें", Icons.Filled.Apps, LuminousCyan, "qa_apps") {
+        HomeQuickAction("Open Apps", "App Launcher", Icons.Filled.Apps, LuminousCyan, "qa_apps") {
             onOpenTool(ToolRoute.APP_LAUNCHER)
         },
-        HomeQuickAction("Online Kaam", "सरकारी/ऑनलाइन", Icons.Filled.Public, EmeraldOnline, "qa_online") {
+        HomeQuickAction("Online Services", "Govt & Portals", Icons.Filled.Public, EmeraldOnline, "qa_online") {
             onNavigateTab(AppTab.ONLINE_KAAM)
         },
-        HomeQuickAction("Camera", "कैमरा विज़न", Icons.Filled.CameraAlt, CompanionRose, "qa_camera") {
+        HomeQuickAction("Camera", "Camera Vision", Icons.Filled.CameraAlt, CompanionRose, "qa_camera") {
             onOpenTool(ToolRoute.CAMERA_VISION)
         },
-        HomeQuickAction("Coding", "कोडिंग स्टूडियो", Icons.Filled.Code, LuminousCyan, "qa_coding") {
+        HomeQuickAction("Coding", "Coding Studio", Icons.Filled.Code, LuminousCyan, "qa_coding") {
             onOpenTool(ToolRoute.CODING_STUDIO)
         },
-        HomeQuickAction("Documents", "PDF और फाइल", Icons.Filled.Description, ElectricViolet, "qa_docs") {
+        HomeQuickAction("Documents", "PDF & Files", Icons.Filled.Description, ElectricViolet, "qa_docs") {
             onOpenTool(ToolRoute.DOCUMENTS)
         },
-        HomeQuickAction("Reminders", "रिमाइंडर व नोट्स", Icons.Filled.Alarm, CompanionRose, "qa_reminders") {
+        HomeQuickAction("Reminders", "Notes & Tasks", Icons.Filled.Alarm, CompanionRose, "qa_reminders") {
             onOpenTool(ToolRoute.REMINDERS)
         },
-        HomeQuickAction("YouTube", "गाने व वीडियो", Icons.Filled.MusicNote, Color(0xFFFF4D6D), "qa_youtube") {
+        HomeQuickAction("YouTube", "Songs & Videos", Icons.Filled.MusicNote, Color(0xFFFF4D6D), "qa_youtube") {
             onOpenTool(ToolRoute.YOUTUBE_MUSIC)
         },
-        HomeQuickAction("Phone Control", "फोन कंट्रोल", Icons.Filled.TouchApp, LuminousCyan, "qa_control") {
+        HomeQuickAction("Phone Control", "Accessibility", Icons.Filled.TouchApp, LuminousCyan, "qa_control") {
             onOpenTool(ToolRoute.PHONE_CONTROL)
         },
-        HomeQuickAction("Settings", "AI सेटिंग्स", Icons.Filled.Settings, ElectricViolet, "qa_settings") {
+        HomeQuickAction("Settings", "AI Settings", Icons.Filled.Settings, ElectricViolet, "qa_settings") {
             onNavigateTab(AppTab.SETTINGS)
         }
     )
@@ -194,7 +200,8 @@ fun HomeScreen(
                     YesminAnimatedOrb(
                         isListening = isListening,
                         isSpeaking = isSpeaking,
-                        isThinking = isThinking,
+                        isThinking = isThinking || isProcessingAudio,
+                        micAmplitude = micAmplitude,
                         size = 148.dp,
                         onClick = onMicToggle
                     )
@@ -202,10 +209,11 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     val greeting = when {
-                        isListening -> "मैं सुन रही हूँ ${settings.userName}... बोलिए"
-                        isSpeaking -> "येसमिन बोल रही है..."
-                        isThinking -> "सोच रही हूँ..."
-                        else -> "नमस्ते ${settings.userName}, मैं आपकी येसमिन हूँ ✨"
+                        isProcessingAudio -> "Understanding what you said..."
+                        isListening -> "I'm listening ${settings.userName}... Speak now"
+                        isSpeaking -> "Yesmin is speaking..."
+                        isThinking -> "Thinking..."
+                        else -> "Hello ${settings.userName}, I'm Yesmin ✨"
                     }
 
                     Text(
@@ -214,6 +222,19 @@ fun HomeScreen(
                         color = TextPrimary,
                         textAlign = TextAlign.Center
                     )
+
+                    if (isListening) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { micAmplitude.coerceIn(0.08f, 1f) },
+                            color = LuminousCyan,
+                            trackColor = NebulaElevated,
+                            modifier = Modifier
+                                .width(160.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
 
                     if (partialTranscript.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -225,15 +246,52 @@ fun HomeScreen(
                         )
                     } else {
                         Spacer(modifier = Modifier.height(4.dp))
+                        val statusHint = when {
+                            isProcessingAudio ->
+                                "Processing your voice audio..."
+                            isListening && settings.continuousVoiceMode ->
+                                "Hands-free mic active — speak anytime without pressing any button"
+                            isSpeaking && settings.continuousVoiceMode ->
+                                "Yesmin will keep listening automatically after speaking"
+                            settings.continuousVoiceMode ->
+                                "Hands-free auto-talk is ON — no button tap needed"
+                            else ->
+                                "Tap the orb or mic to talk with Yesmin anytime"
+                        }
                         Text(
-                            text = "ऑर्ब या माइक पर टैप करें — हिंदी, Hinglish या English में बात करें",
+                            text = statusHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FilterChip(
+                        selected = settings.continuousVoiceMode,
+                        onClick = { onToggleHandsFree(!settings.continuousVoiceMode) },
+                        label = {
+                            Text(
+                                if (settings.continuousVoiceMode) "Hands-Free Auto Talk: ON"
+                                else "Hands-Free Auto Talk: OFF"
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.RecordVoiceOver,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ElectricViolet.copy(alpha = 0.28f),
+                            selectedLabelColor = LuminousCyan,
+                            selectedLeadingIconColor = LuminousCyan
+                        ),
+                        modifier = Modifier.testTag("home_hands_free_chip")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Voice & Camera Primary Controls
                     Row(
@@ -260,7 +318,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isListening) "रुकें" else "बोलें",
+                                    text = if (isListening) "Stop" else "Speak",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (isListening) ObsidianBlack else TextPrimary
                                 )
@@ -328,7 +386,7 @@ fun HomeScreen(
                             onValueChange = { quickInput = it },
                             placeholder = {
                                 Text(
-                                    "येसमिन से कुछ भी पूछें या कमांड दें...",
+                                    "Ask Yesmin anything or give a command...",
                                     color = TextMuted,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
@@ -393,7 +451,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "येसमिन जवाब तैयार कर रही है...",
+                                        text = "Yesmin is preparing a reply...",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextSecondary
                                     )
@@ -430,11 +488,11 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 OutlinedButton(onClick = { onNavigateTab(AppTab.CHAT) }) {
-                                    Text("Chat में पूरी बातचीत देखें", color = LuminousCyan)
+                                    Text("View Full Chat", color = LuminousCyan)
                                 }
                             }
                             is AiTaskState.Error -> {
-                                Text("कनेक्शन / AI त्रुटि:", style = MaterialTheme.typography.labelSmall, color = CoralError)
+                                Text("Connection / AI Error:", style = MaterialTheme.typography.labelSmall, color = CoralError)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(chatState.message, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -443,7 +501,7 @@ fun HomeScreen(
                                         onClick = onRetryLast,
                                         colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet)
                                     ) {
-                                        Text("फिर कोशिश करें (Retry)")
+                                        Text("Retry")
                                     }
                                     OutlinedButton(onClick = { onNavigateTab(AppTab.SETTINGS) }) {
                                         Text("AI Settings", color = LuminousCyan)
@@ -469,7 +527,7 @@ fun HomeScreen(
                         .widthIn(max = 620.dp)
                 ) {
                     Text(
-                        text = "त्वरित सेवाएं (Quick Actions)",
+                        text = "Quick Actions",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         modifier = Modifier.padding(bottom = 10.dp)

@@ -37,7 +37,7 @@ class WebSearchService(
             if (!geminiService.isOnline()) {
                 return@withContext WebSearchResult(
                     query = query,
-                    summary = "आपका फोन अभी ऑफ़लाइन है। लाइव वेब सर्च के लिए इंटरनेट चालू करें।",
+                    summary = "Your phone is currently offline. Please turn on Wi-Fi or mobile data for live web search.",
                     sources = emptyList(),
                     isLiveSearchAvailable = false
                 )

@@ -85,6 +85,8 @@ fun ChatScreen(
     chatState: AiTaskState,
     isListening: Boolean,
     isSpeaking: Boolean,
+    isProcessingAudio: Boolean,
+    micAmplitude: Float,
     partialTranscript: String,
     ttsError: String?,
     onSendMessage: (String) -> Unit,
@@ -113,11 +115,11 @@ fun ChatScreen(
     }
 
     val samplePrompts = listOf(
-        "YouTube par Arijit Singh ka gana search karo",
-        "Yesmin WhatsApp kholo",
-        "Kal subah 8 baje mujhe yaad dilana",
-        "Lucknow e-District portal ke baare mein batao",
-        "Screen par jo likha hai Hindi mein samjhao"
+        "Search Arijit Singh songs on YouTube",
+        "Yesmin open WhatsApp",
+        "Remind me tomorrow at 8 AM",
+        "Tell me about UP e-District portal",
+        "Explain what is on my screen"
     )
 
     Column(
@@ -127,8 +129,8 @@ fun ChatScreen(
             .imePadding()
     ) {
         YesminHeaderBar(
-            title = "Yesmin से बातचीत",
-            subtitle = "${settings.personality.hindiLabel} • ${settings.language.displayName}",
+            title = "Chat with Yesmin",
+            subtitle = "${settings.personality.displayName} • ${settings.language.displayName}",
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     YesminStatusPill(isOnline = isOnline)
@@ -156,7 +158,12 @@ fun ChatScreen(
                 FilterChip(
                     selected = settings.continuousVoiceMode,
                     onClick = { onToggleContinuousVoice(!settings.continuousVoiceMode) },
-                    label = { Text("Continuous Voice") },
+                    label = {
+                        Text(
+                            if (settings.continuousVoiceMode) "Hands-Free Auto Talk: ON"
+                            else "Hands-Free Auto Talk: OFF"
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.RecordVoiceOver,
@@ -175,7 +182,7 @@ fun ChatScreen(
                 item {
                     AssistChip(
                         onClick = onStopSpeaking,
-                        label = { Text("बोलना बंद करें") },
+                        label = { Text("Stop Speaking") },
                         leadingIcon = { Icon(Icons.Filled.Stop, null, tint = CompanionRose) }
                     )
                 }
@@ -183,7 +190,7 @@ fun ChatScreen(
             item {
                 AssistChip(
                     onClick = onRepeatLast,
-                    label = { Text("दोबारा सुनें") },
+                    label = { Text("Repeat") },
                     leadingIcon = { Icon(Icons.Filled.Replay, null, tint = LuminousCyan) }
                 )
             }
@@ -204,13 +211,13 @@ fun ChatScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "नमस्ते ${settings.userName} 💜",
+                        text = "Hello ${settings.userName} 💜",
                         style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "मैं आपकी येसमिन हूँ। मुझसे हिंदी, Hinglish या English में बात करें, गाने लगवाएं, ऐप खुलवाएं, या किसी काम में मदद मांगें।",
+                        text = "I'm Yesmin, your personal assistant. Talk or type anytime to ask questions, play songs, open apps, or get help with daily tasks.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -257,7 +264,7 @@ fun ChatScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        "येसमिन सोच रही है...",
+                                        "Yesmin is thinking...",
                                         color = TextSecondary,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -328,17 +335,33 @@ fun ChatScreen(
                 )
             }
         }
-        if (isListening || partialTranscript.isNotBlank()) {
+        if (isListening || isProcessingAudio || partialTranscript.isNotBlank()) {
             Surface(
                 color = NebulaElevated,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (partialTranscript.isNotBlank()) "सुन रही हूँ: $partialTranscript" else "माइक चालू है... बोलिए",
-                    color = LuminousCyan,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        text = when {
+                            isProcessingAudio -> "Understanding what you said..."
+                            partialTranscript.isNotBlank() -> "Listening: $partialTranscript"
+                            else -> "Mic is active... Speak now"
+                        },
+                        color = LuminousCyan,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (isListening) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { micAmplitude.coerceIn(0.08f, 1f) },
+                            color = LuminousCyan,
+                            trackColor = NebulaSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -375,7 +398,7 @@ fun ChatScreen(
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
-                    placeholder = { Text("Yesmin को लिखें...", color = TextMuted) },
+                    placeholder = { Text("Message Yesmin...", color = TextMuted) },
                     maxLines = 4,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -447,7 +470,7 @@ private fun ChatBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isUser) "आप" else "Yesmin AI",
+                        text = if (isUser) "You" else "Yesmin AI",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isUser) LuminousCyan else CompanionRose
                     )

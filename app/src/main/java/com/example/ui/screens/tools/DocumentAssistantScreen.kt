@@ -105,7 +105,7 @@ fun DocumentAssistantScreen(
     ) {
         YesminHeaderBar(
             title = "Documents & File Assistant",
-            subtitle = "PDF/TXT पढ़ें, सारांश बनाएं, रिज़्यूमे/पत्र लिखें और PDF सेव करें",
+            subtitle = "Read PDF/TXT files, summarize, draft resumes/letters & export PDF",
             showBack = true,
             onBack = onBack
         )
@@ -118,10 +118,10 @@ fun DocumentAssistantScreen(
             // Read & Summarize Existing PDF / TXT
             item {
                 NebulaCard {
-                    Text("1. PDF या Text फाइल खोलें और समझें (SAF)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("1. Open & Understand PDF or Text File (SAF)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Android Storage Access Framework से बिना किसी अतिरिक्त स्टोरेज अनुमति के सुरक्षित फाइल चुनें।",
+                        text = "Pick a file safely using Android's Storage Access Framework without extra broad storage permissions.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -135,13 +135,13 @@ fun DocumentAssistantScreen(
                     ) {
                         Icon(Icons.Filled.FolderOpen, null, tint = ObsidianBlack)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("PDF / TXT फाइल चुनें", color = ObsidianBlack)
+                        Text("Choose PDF / TXT File", color = ObsidianBlack)
                     }
 
                     if (loadedDocument != null) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "चुनी गई फाइल: ${loadedDocument.displayName}" +
+                            text = "Selected file: ${loadedDocument.displayName}" +
                                 if (loadedDocument.isPdf) " (${loadedDocument.pageCount} pages)" else "",
                             style = MaterialTheme.typography.labelLarge,
                             color = LuminousCyan
@@ -165,7 +165,7 @@ fun DocumentAssistantScreen(
                         ) {
                             Icon(Icons.Filled.SmartToy, null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Yesmin से इसका सारांश (Summary) बनवाएं")
+                            Text("Summarize with Yesmin")
                         }
                     }
                 }
@@ -174,7 +174,7 @@ fun DocumentAssistantScreen(
             // Create New Resume / Letter / Report / Table
             item {
                 NebulaCard {
-                    Text("2. नया डॉक्यूमेंट, पत्र, रिज़्यूमे या रिपोर्ट बनाएं", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("2. Create a New Document, Letter, Resume, or Report", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(docTypes) { type ->
@@ -190,7 +190,7 @@ fun DocumentAssistantScreen(
                         value = draftPrompt,
                         onValueChange = { draftPrompt = it },
                         placeholder = {
-                            Text("उदा: Lucknow Nagar Nigam ko water supply ke liye Hindi mein application likho...", color = TextMuted)
+                            Text("e.g. Write a formal application to Lucknow Municipal Corporation for water supply...", color = TextMuted)
                         },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
@@ -207,7 +207,7 @@ fun DocumentAssistantScreen(
                     ) {
                         Icon(Icons.Filled.Description, null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("$selectedDocType तैयार करें")
+                        Text("Generate $selectedDocType")
                     }
                 }
             }
@@ -217,7 +217,7 @@ fun DocumentAssistantScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                         CircularProgressIndicator(color = LuminousCyan, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("डॉक्यूमेंट तैयार हो रहा है...", color = TextSecondary)
+                        Text("Preparing document...", color = TextSecondary)
                     }
                 }
             } else if (documentState is AiTaskState.Error) {
@@ -235,7 +235,7 @@ fun DocumentAssistantScreen(
             if (editableResult.isNotBlank()) {
                 item {
                     NebulaCard(borderColor = LuminousCyan) {
-                        Text("तैयार डॉक्यूमेंट (संपादित और सेव करें):", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
+                        Text("Generated Document (Edit & Save):", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = editableResult,

@@ -70,7 +70,7 @@ fun WebSearchScreen(
     ) {
         YesminHeaderBar(
             title = "Smart Web Search",
-            subtitle = "समाचार, मौसम, सरकारी वेबसाइट और ताज़ा जानकारी लिंक सहित",
+            subtitle = "News, weather, government portals & latest info with links",
             showBack = true,
             onBack = onBack
         )
@@ -85,7 +85,7 @@ fun WebSearchScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("उदा: Lucknow weather today, e-District UP portal...", color = TextMuted) },
+                        placeholder = { Text("e.g. Lucknow weather today, e-District UP portal...", color = TextMuted) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -101,7 +101,7 @@ fun WebSearchScreen(
                     ) {
                         Icon(Icons.Filled.Search, null, tint = ObsidianBlack)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("वेब पर खोजें", color = ObsidianBlack)
+                        Text("Search the Web", color = ObsidianBlack)
                     }
                 }
             }
@@ -111,7 +111,7 @@ fun WebSearchScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                         CircularProgressIndicator(color = LuminousCyan, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("ऑनलाइन खोज और सारांश तैयार हो रहा है...", color = TextSecondary)
+                        Text("Searching and summarizing...", color = TextSecondary)
                     }
                 }
             } else if (searchState is AiTaskState.Error) {
@@ -137,7 +137,7 @@ fun WebSearchScreen(
 
                 if (searchResult.sources.isNotEmpty()) {
                     item {
-                        Text("स्रोत और वेबसाइट लिंक (Sources):", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Sources & Website Links:", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
                     items(searchResult.sources) { src ->
                         Surface(

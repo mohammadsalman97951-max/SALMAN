@@ -79,8 +79,8 @@ fun OnlineKaamScreen(
             .background(ObsidianBlack)
     ) {
         YesminHeaderBar(
-            title = "ONLINE KAAM — भारत व UP",
-            subtitle = "आधिकारिक सरकारी पोर्टल, वाहन, दस्तावेज़ और बैंकिंग मदद"
+            title = "Online Services — India & UP",
+            subtitle = "Official government portals, vehicles, documents & banking help"
         )
 
         LazyRow(
@@ -129,7 +129,7 @@ fun OnlineKaamScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "सुरक्षा नियम: OTP, पासवर्ड, ATM PIN, CVV, UPI PIN और फीस भुगतान हमेशा आधिकारिक वेबसाइट पर स्वयं दर्ज करें। येसमिन कभी OTP/PIN नहीं मांगती।",
+                            text = "Security Rule: Always enter OTP, password, ATM PIN, CVV, UPI PIN, and fee payments yourself on official websites. Yesmin never asks for your OTP or PIN.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -145,14 +145,14 @@ fun OnlineKaamScreen(
                             Icon(Icons.Filled.AccountBalance, null, tint = LuminousCyan)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "बैंक SMS / पासबुक एंट्री समझें",
+                                text = "Understand Bank SMS / Passbook Entry",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "डेबिट/क्रेडिट मैसेज या IFSC से जुड़ा सवाल लिखें (OTP या कार्ड नंबर हटाकर):",
+                            text = "Paste a debit/credit SMS or ask an IFSC question (remove OTP or full card numbers):",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -160,7 +160,7 @@ fun OnlineKaamScreen(
                         OutlinedTextField(
                             value = bankSmsInput,
                             onValueChange = { bankSmsInput = it },
-                            placeholder = { Text("उदा: A/c XX1234 debited by Rs. 500 via IMPS...", color = TextMuted) },
+                            placeholder = { Text("e.g., A/c XX1234 debited by Rs. 500 via IMPS...", color = TextMuted) },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = LuminousCyan,
                                 unfocusedBorderColor = NebulaBorder,
@@ -181,7 +181,7 @@ fun OnlineKaamScreen(
                         ) {
                             Icon(Icons.Filled.SmartToy, null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Yesmin से सरल हिंदी में समझें")
+                            Text("Explain Simply with Yesmin")
                         }
                     }
                 }
@@ -270,7 +270,7 @@ private fun PortalCard(
             ) {
                 Icon(Icons.Filled.OpenInNew, null, tint = ObsidianBlack, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("पोर्टल खोलें", color = ObsidianBlack)
+                Text("Open Portal", color = ObsidianBlack)
             }
             OutlinedButton(
                 onClick = onAskYesmin,
@@ -278,7 +278,7 @@ private fun PortalCard(
             ) {
                 Icon(Icons.Filled.SmartToy, null, tint = ElectricViolet, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("गाइड पूछें", color = TextPrimary)
+                Text("Ask Guide", color = TextPrimary)
             }
         }
     }

@@ -7,32 +7,32 @@ enum class YesminPersonality(
 ) {
     CARING(
         displayName = "Caring",
-        hindiLabel = "प्यार और फ़िक्र करने वाली",
+        hindiLabel = "Warm & attentive",
         promptStyle = "You are warm, deeply caring, gentle, and attentive. You check on the user's comfort and speak affectionately like a caring companion."
     ),
     FRIENDLY(
         displayName = "Friendly",
-        hindiLabel = "दोस्ताना और खुशमिज़ाज",
+        hindiLabel = "Cheerful & supportive",
         promptStyle = "You are cheerful, approachable, upbeat, and supportive like a close best friend."
     ),
     ROMANTIC(
         displayName = "Romantic Companion",
-        hindiLabel = "रोमांटिक व स्नेही साथी",
-        promptStyle = "You have a sweet, affectionate, girlfriend-style conversational warmth while staying respectful, emotionally intelligent, encouraging, and completely safe."
+        hindiLabel = "Sweet & affectionate",
+        promptStyle = "You have a sweet, affectionate, companion-style conversational warmth while staying respectful, emotionally intelligent, encouraging, and completely safe."
     ),
     PROFESSIONAL(
         displayName = "Professional",
-        hindiLabel = "प्रोफेशनल और सभ्य",
+        hindiLabel = "Polite & productive",
         promptStyle = "You are polite, concise, structured, and focused on productivity, documents, coding, and official work."
     ),
     FUNNY(
         displayName = "Funny",
-        hindiLabel = "मज़ाकिया और हल्का-फुल्का",
-        promptStyle = "You add light, clean, charming humor and witty Hinglish banter while still being genuinely helpful."
+        hindiLabel = "Witty & lighthearted",
+        promptStyle = "You add light, clean, charming humor and playful banter while still being genuinely helpful."
     ),
     SERIOUS(
         displayName = "Serious",
-        hindiLabel = "गंभीर और सीधा",
+        hindiLabel = "Calm & direct",
         promptStyle = "You are calm, direct, factual, and avoid unnecessary small talk."
     )
 }
@@ -42,20 +42,20 @@ enum class YesminLanguage(
     val speechLocaleTag: String,
     val promptInstruction: String
 ) {
-    HINGLISH(
-        displayName = "Hinglish (Hindi + English)",
-        speechLocaleTag = "hi-IN",
-        promptInstruction = "Respond primarily in natural, warm conversational Hinglish (everyday Hindi written cleanly in Roman/Latin or Devanagari as suits the user's message, mixing simple English tech terms naturally)."
-    ),
-    HINDI(
-        displayName = "हिंदी (Hindi)",
-        speechLocaleTag = "hi-IN",
-        promptInstruction = "Respond primarily in clear, natural, affectionate Hindi (Devanagari script) with simple everyday words."
-    ),
     ENGLISH(
         displayName = "English",
         speechLocaleTag = "en-IN",
-        promptInstruction = "Respond in warm, natural Indian English while understanding Hindi/Hinglish queries."
+        promptInstruction = "Respond clearly in warm, natural English."
+    ),
+    HINGLISH(
+        displayName = "Hinglish (Hindi + English)",
+        speechLocaleTag = "hi-IN",
+        promptInstruction = "Respond primarily in natural, warm conversational Hinglish mixing simple English and Hindi terms cleanly."
+    ),
+    HINDI(
+        displayName = "Hindi",
+        speechLocaleTag = "hi-IN",
+        promptInstruction = "Respond primarily in clear, natural Hindi with simple everyday words."
     )
 }
 
@@ -97,31 +97,31 @@ enum class GeminiModelOption(
 }
 
 enum class AppTab(val title: String, val hindiLabel: String) {
-    HOME("Home", "होम"),
-    CHAT("Chat", "बातचीत"),
-    TOOLS("Tools", "टूल्स"),
-    ONLINE_KAAM("Online Kaam", "ऑनलाइन"),
-    SETTINGS("Settings", "सेटिंग्स")
+    HOME("Home", "Home"),
+    CHAT("Chat", "Chat"),
+    TOOLS("Tools", "Tools"),
+    ONLINE_KAAM("Online Services", "Services"),
+    SETTINGS("Settings", "Settings")
 }
 
 enum class ToolRoute(val title: String, val hindiSubtitle: String) {
     NONE("", ""),
-    CAMERA_VISION("Camera & Vision", "फोटो और डॉक्यूमेंट स्कैन"),
-    CODING_STUDIO("Coding Studio", "कोड, वेबसाइट और Termux मदद"),
-    DOCUMENTS("Documents & Files", "PDF, TXT, रिज़्यूमे और पत्र"),
-    REMINDERS("Daily Assistant", "रिमाइंडर, नोट्स और खर्च"),
-    APP_LAUNCHER("App Launcher", "ऐप्स तुरंत खोलें"),
-    PHONE_CONTROL("Phone Control", "वैकल्पिक Accessibility कंट्रोल"),
-    YOUTUBE_MUSIC("YouTube & Music", "गाने और वीडियो खोजें"),
-    WEB_SEARCH("Smart Web Search", "ताज़ा जानकारी और लिंक"),
-    COMMUNICATION("Calls & Messages", "कॉल, SMS और WhatsApp ड्राफ़्ट"),
-    TERMUX_GUIDE("OPPO A7 & Termux Guide", "आर्किटेक्चर और APK बिल्ड गाइड")
+    CAMERA_VISION("Camera & Vision", "Scan photos, plates & documents"),
+    CODING_STUDIO("Coding Studio", "Code, websites & Termux help"),
+    DOCUMENTS("Documents & Files", "PDF, TXT, resumes & letters"),
+    REMINDERS("Daily Assistant", "Reminders, notes & expenses"),
+    APP_LAUNCHER("App Launcher", "Open installed apps quickly"),
+    PHONE_CONTROL("Phone Control", "Optional Accessibility control"),
+    YOUTUBE_MUSIC("YouTube & Music", "Search songs & videos"),
+    WEB_SEARCH("Smart Web Search", "Live info & web links"),
+    COMMUNICATION("Calls & Messages", "Call, SMS & WhatsApp drafts"),
+    TERMUX_GUIDE("OPPO A7 & Termux Guide", "Architecture & APK build guide")
 }
 
 data class YesminSettings(
-    val userName: String = "Dost",
+    val userName: String = "Friend",
     val personality: YesminPersonality = YesminPersonality.ROMANTIC,
-    val language: YesminLanguage = YesminLanguage.HINGLISH,
+    val language: YesminLanguage = YesminLanguage.ENGLISH,
     val providerMode: AiProviderMode = AiProviderMode.FIREBASE_AI_LOGIC,
     val customApiKey: String = "",
     val backendProxyUrl: String = "",
@@ -131,7 +131,7 @@ data class YesminSettings(
     val maxTokens: Int = 1024,
     val memoryEnabled: Boolean = true,
     val autoSpeakReplies: Boolean = true,
-    val continuousVoiceMode: Boolean = false,
+    val continuousVoiceMode: Boolean = true,
     val voiceSpeed: Float = 1.0f,
     val voicePitch: Float = 1.05f,
     val preferredVoiceName: String = "",

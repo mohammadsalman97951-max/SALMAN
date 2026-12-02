@@ -76,10 +76,15 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     val diagnostics: StateFlow<List<AiDiagnosticEntry>> = geminiService.diagnostics
     val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceService.availableVoices
     val isListening: StateFlow<Boolean> = voiceService.isListening
+    val isUsingDirectAudio: StateFlow<Boolean> = voiceService.isUsingDirectAudio
+    val micAmplitude: StateFlow<Float> = voiceService.micAmplitude
     val partialTranscript: StateFlow<String> = voiceService.partialTranscript
     val isSpeaking: StateFlow<Boolean> = voiceService.isSpeaking
     val ttsError: StateFlow<String?> = voiceService.ttsError
     val isAccessibilityConnected: StateFlow<Boolean> = YesminAccessibilityService.isConnected
+
+    private val _isProcessingAudio = MutableStateFlow(false)
+    val isProcessingAudio: StateFlow<Boolean> = _isProcessingAudio.asStateFlow()
 
     val chatMessages: StateFlow<List<ChatMessageEntity>> = memoryService.chatMessages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -152,10 +157,98 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
 
     private var chatJob: Job? = null
     private var lastUserPrompt: String = ""
+    private var isAppInForeground: Boolean = false
+    private var isMicPermissionGranted: Boolean = false
+    private var isHandsFreePausedByUser: Boolean = false
+    private var hasAutoGreetedThisSession: Boolean = false
 
     fun refreshConnectivityAndApps() {
         _isOnline.value = geminiService.isOnline()
         _installedApps.value = appLauncherService.getAppInventory()
+    }
+
+    private fun shouldAutoListenOnCurrentScreen(): Boolean {
+        return _activeTool.value == ToolRoute.NONE &&
+            (_currentTab.value == AppTab.HOME || _currentTab.value == AppTab.CHAT) &&
+            _pendingConfirmation.value == null
+    }
+
+    fun onLifecycleForegroundChanged(inForeground: Boolean, micGranted: Boolean, readyForAutoStart: Boolean) {
+        isAppInForeground = inForeground
+        isMicPermissionGranted = micGranted
+        if (!inForeground) {
+            voiceService.stopListening()
+            return
+        }
+        if (!readyForAutoStart) return
+
+        val currentSettings = settings.value
+        if (!hasAutoGreetedThisSession && currentSettings.continuousVoiceMode) {
+            startAutoHandsFreeSession(micGranted)
+        } else {
+            resumeHandsFreeIfEligible()
+        }
+    }
+
+    fun startAutoHandsFreeSession(micGranted: Boolean) {
+        isMicPermissionGranted = micGranted
+        if (micGranted) {
+            isAppInForeground = true
+        }
+        if (hasAutoGreetedThisSession) {
+            resumeHandsFreeIfEligible()
+            return
+        }
+        hasAutoGreetedThisSession = true
+        val currentSettings = settings.value
+        if (!currentSettings.continuousVoiceMode || isHandsFreePausedByUser) return
+
+        val greeting = "Hello ${currentSettings.userName}! I am Yesmin. I'm listening now, just talk to me anytime."
+        if (_chatState.value is AiTaskState.Idle) {
+            _chatState.value = AiTaskState.Success(greeting)
+        }
+        if (currentSettings.autoSpeakReplies) {
+            voiceService.speakReply(greeting, currentSettings) {
+                resumeHandsFreeIfEligible()
+            }
+        } else {
+            resumeHandsFreeIfEligible()
+        }
+    }
+
+    fun resumeHandsFreeIfEligible() {
+        val currentSettings = settings.value
+        if (!isAppInForeground || !isMicPermissionGranted) return
+        if (!currentSettings.continuousVoiceMode || isHandsFreePausedByUser) return
+        if (!shouldAutoListenOnCurrentScreen()) return
+        if (isListening.value || isSpeaking.value || _isProcessingAudio.value) return
+        if (_chatState.value is AiTaskState.Loading || _chatState.value is AiTaskState.Streaming) return
+
+        startVoiceListening(isAutoTriggered = true)
+    }
+
+    fun toggleHandsFreeVoice(enabled: Boolean, micGranted: Boolean) {
+        isMicPermissionGranted = micGranted
+        isHandsFreePausedByUser = !enabled
+        privacyManager.updateSettings { it.copy(continuousVoiceMode = enabled) }
+        if (enabled) {
+            if (micGranted && shouldAutoListenOnCurrentScreen() && !isSpeaking.value) {
+                startVoiceListening(isAutoTriggered = true)
+            }
+        } else {
+            voiceService.stopListening()
+        }
+    }
+
+    fun updateSettingsFromUi(transform: (YesminSettings) -> YesminSettings) {
+        val prev = settings.value.continuousVoiceMode
+        privacyManager.updateSettings(transform)
+        val next = settings.value.continuousVoiceMode
+        if (!prev && next) {
+            isHandsFreePausedByUser = false
+        } else if (!next) {
+            voiceService.stopListening()
+        }
     }
 
     fun selectTab(tab: AppTab) {
@@ -164,20 +257,28 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             _activeTool.value = ToolRoute.NONE
         }
         refreshConnectivityAndApps()
+        if (shouldAutoListenOnCurrentScreen()) {
+            resumeHandsFreeIfEligible()
+        } else {
+            voiceService.stopListening()
+        }
     }
 
     fun openTool(route: ToolRoute) {
         _currentTab.value = AppTab.TOOLS
         _activeTool.value = route
+        voiceService.stopListening()
         refreshConnectivityAndApps()
     }
 
     fun navigateBack(): Boolean {
         return if (_activeTool.value != ToolRoute.NONE) {
             _activeTool.value = ToolRoute.NONE
+            if (shouldAutoListenOnCurrentScreen()) resumeHandsFreeIfEligible()
             true
         } else if (_currentTab.value != AppTab.HOME) {
             _currentTab.value = AppTab.HOME
+            resumeHandsFreeIfEligible()
             true
         } else {
             false
@@ -249,12 +350,12 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             if (localIntent.memoryToSave != null) {
                 if (currentSettings.memoryEnabled) {
                     memoryService.addMemory(localIntent.memoryToSave, "Voice / Chat Memory")
-                    val reply = "Ji bilkul ${currentSettings.userName}, maine yeh baat yaad rakh li hai: \"${localIntent.memoryToSave}\"."
+                    val reply = "Sure ${currentSettings.userName}, I have remembered this: \"${localIntent.memoryToSave}\"."
                     memoryService.saveMessage("model", reply)
                     _chatState.value = AiTaskState.Success(reply)
                     maybeSpeakAndContinueVoice(reply, currentSettings)
                 } else {
-                    val reply = "Abhi Settings mein Memory band hai, isliye maine ise save nahi kiya. Chahein toh Memory chalu kar lein."
+                    val reply = "Memory is currently turned off in Settings, so I didn't save this. You can turn Memory on anytime."
                     memoryService.saveMessage("model", reply)
                     _chatState.value = AiTaskState.Success(reply)
                     maybeSpeakAndContinueVoice(reply, currentSettings)
@@ -331,7 +432,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 if (finalReply.isBlank()) {
-                    throw IllegalStateException("Gemini से कोई उत्तर नहीं आया। कृपया फिर से कोशिश करें।")
+                    throw IllegalStateException("No response received from Gemini. Please try again.")
                 }
 
                 memoryService.saveMessage("model", finalReply)
@@ -342,32 +443,44 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: Exception) {
                 val friendly = geminiService.toFriendlyHindiError(e)
                 _chatState.value = AiTaskState.Error(friendly)
+                if (currentSettings.continuousVoiceMode && !isHandsFreePausedByUser) {
+                    maybeSpeakAndContinueVoice(friendly, currentSettings)
+                }
             }
         }
     }
 
     private fun maybeSpeakAndContinueVoice(reply: String, currentSettings: YesminSettings) {
-        if (!currentSettings.autoSpeakReplies) return
-        voiceService.speakReply(reply, currentSettings) {
-            if (settings.value.continuousVoiceMode) {
-                startVoiceListening()
+        if (currentSettings.autoSpeakReplies) {
+            voiceService.speakReply(reply, currentSettings) {
+                resumeHandsFreeIfEligible()
             }
+        } else {
+            resumeHandsFreeIfEligible()
         }
     }
 
     fun startVoiceListening(
+        isAutoTriggered: Boolean = false,
         onPermissionMissing: (() -> Unit)? = null,
         onFallbackDialog: (() -> Unit)? = null
     ) {
+        if (!isAutoTriggered) {
+            isHandsFreePausedByUser = false
+        }
         val currentSettings = settings.value
         voiceService.startListening(
             settings = currentSettings,
+            continuousMode = currentSettings.continuousVoiceMode && !isHandsFreePausedByUser,
             onResult = { spoken ->
                 sendChatMessage(spoken)
             },
+            onAudioCaptured = { wavBytes ->
+                handleCapturedSpokenAudio(wavBytes)
+            },
             onFallbackDialog = onFallbackDialog,
             onError = { err ->
-                if (err.contains("Permission", ignoreCase = true) || err.contains("अनुमति")) {
+                if (err.contains("Permission", ignoreCase = true)) {
                     onPermissionMissing?.invoke()
                 }
                 _statusBanner.value = err
@@ -375,8 +488,50 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun stopVoiceListening() {
-        voiceService.stopListening()
+    private fun handleCapturedSpokenAudio(wavBytes: ByteArray) {
+        if (wavBytes.size <= 44) {
+            resumeHandsFreeIfEligible()
+            return
+        }
+        viewModelScope.launch {
+            _isProcessingAudio.value = true
+            try {
+                val transcript = geminiService.transcribeSpokenAudio(settings.value, wavBytes)
+                _isProcessingAudio.value = false
+                if (transcript.isNotBlank()) {
+                    sendChatMessage(transcript)
+                } else {
+                    resumeHandsFreeIfEligible()
+                }
+            } catch (e: CancellationException) {
+                _isProcessingAudio.value = false
+                throw e
+            } catch (e: Exception) {
+                _isProcessingAudio.value = false
+                val friendly = geminiService.toFriendlyHindiError(e)
+                _chatState.value = AiTaskState.Error(friendly)
+                _statusBanner.value = friendly
+                val isConfigOrAuthError = friendly.contains("API Key", ignoreCase = true) ||
+                    friendly.contains("App Check", ignoreCase = true) ||
+                    friendly.contains("Backend Proxy", ignoreCase = true) ||
+                    friendly.contains("Internet", ignoreCase = true)
+                val currentSettings = settings.value
+                if (currentSettings.autoSpeakReplies && currentSettings.continuousVoiceMode && !isHandsFreePausedByUser) {
+                    voiceService.speakReply(friendly, currentSettings) {
+                        if (!isConfigOrAuthError) {
+                            resumeHandsFreeIfEligible()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun stopVoiceListening(byUser: Boolean = true) {
+        if (byUser) {
+            isHandsFreePausedByUser = true
+        }
+        voiceService.stopListening(commitCapturedSpeech = false)
     }
 
     fun stopSpeaking() {
@@ -387,18 +542,18 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         if (text.isBlank()) return
         voiceService.speakReply(text, settings.value)
         if (voiceService.textToSpeech.isMediaVolumeMuted()) {
-            _statusBanner.value = "फोन का मीडिया वॉल्यूम 0 है — सुनने के लिए आवाज़ तेज़ करें।"
+            _statusBanner.value = "Media volume is muted (0) — turn up volume to hear Yesmin."
         }
     }
 
     fun testVoiceOutput() {
         val current = settings.value
-        val sample = "नमस्ते ${current.userName}, मैं आपकी येसमिन हूँ। मेरी आवाज़ बिल्कुल सही काम कर रही है।"
+        val sample = "Hello ${current.userName}, I am Yesmin. My voice output is working properly."
         voiceService.speakReply(sample, current)
         if (voiceService.textToSpeech.isMediaVolumeMuted()) {
-            _statusBanner.value = "फोन का मीडिया वॉल्यूम 0 है — कृपया आवाज़ बढ़ाएं।"
+            _statusBanner.value = "Media volume is muted (0) — please turn up your volume."
         } else {
-            _statusBanner.value = "येसमिन बोलकर जांच कर रही है..."
+            _statusBanner.value = "Yesmin is testing voice output..."
         }
     }
 
@@ -413,7 +568,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             if (!latestModelReply.isNullOrBlank()) {
                 voiceService.speakReply(latestModelReply, settings.value)
             } else {
-                _statusBanner.value = "अभी दोहराने के लिए कोई पिछला उत्तर नहीं है।"
+                _statusBanner.value = "There is no previous reply to repeat yet."
             }
         }
     }
@@ -425,21 +580,21 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             ActionSuggestionType.OPEN_URL -> appLauncherService.openWebUrl(suggestion.payload)
             ActionSuggestionType.READ_SCREEN -> {
                 explainCurrentScreen()
-                true to "स्क्रीन पढ़ी जा रही है..."
+                true to "Reading screen..."
             }
             ActionSuggestionType.PREPARE_CALL -> {
                 requestConfirmation(PendingConfirmation.OpenDialer("Call", suggestion.payload))
-                true to "कॉल करने से पहले कृपया पुष्टि करें।"
+                true to "Please confirm before opening the dialer."
             }
             ActionSuggestionType.PREPARE_SMS -> {
                 requestConfirmation(PendingConfirmation.DraftSms("SMS", suggestion.payload, ""))
-                true to "SMS के लिए कृपया पुष्टि करें।"
+                true to "Please confirm SMS draft."
             }
             ActionSuggestionType.PREPARE_WHATSAPP -> {
                 requestConfirmation(PendingConfirmation.DraftWhatsApp(null, suggestion.payload))
-                true to "WhatsApp ड्राफ़्ट के लिए कृपया पुष्टि करें।"
+                true to "Please confirm WhatsApp draft."
             }
-            ActionSuggestionType.SET_ALARM -> true to "अलार्म सेट करने के लिए Daily Assistant खोलें।"
+            ActionSuggestionType.SET_ALARM -> true to "Open Daily Assistant to set an alarm."
         }
     }
 
@@ -448,7 +603,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     fun explainCurrentScreen() {
         val service = YesminAccessibilityService.instance
         if (service == null) {
-            val msg = "Yesmin Phone Control (Accessibility) चालू नहीं है। Settings या Phone Control से अनुमति दें।"
+            val msg = "Yesmin Phone Control (Accessibility) is not enabled. Enable it in Settings or Phone Control."
             _screenReadoutResult.value = msg
             _statusBanner.value = msg
             return
@@ -466,15 +621,16 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 _screenReadoutResult.value = explanation
                 memoryService.saveMessage("model", explanation)
                 _chatState.value = AiTaskState.Success(explanation)
-                if (settings.value.autoSpeakReplies) {
-                    voiceService.speakReply(explanation, settings.value)
-                }
+                maybeSpeakAndContinueVoice(explanation, settings.value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val err = geminiService.toFriendlyHindiError(e)
                 _screenReadoutResult.value = err
                 _chatState.value = AiTaskState.Error(err)
+                if (settings.value.continuousVoiceMode && !isHandsFreePausedByUser) {
+                    maybeSpeakAndContinueVoice(err, settings.value)
+                }
             }
         }
     }
@@ -482,7 +638,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     fun runAccessibilityAction(actionLabel: String, block: (YesminAccessibilityService, Boolean) -> Pair<Boolean, String>) {
         val service = YesminAccessibilityService.instance
         if (service == null) {
-            _statusBanner.value = "Accessibility सेवा चालू नहीं है।"
+            _statusBanner.value = "Accessibility service is not enabled."
             return
         }
         val master = settings.value.phoneAutomationMasterEnabled
@@ -505,7 +661,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 _visionBitmap.value = bmp
                 _visionState.value = AiTaskState.Idle
             } else {
-                _statusBanner.value = "तस्वीर लोड नहीं हो सकी।"
+                _statusBanner.value = "Could not load photo."
             }
         }
     }
@@ -513,7 +669,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     fun analyzeCurrentVisionBitmap(question: String) {
         val bmp = _visionBitmap.value
         if (bmp == null) {
-            _visionState.value = AiTaskState.Error("पहले कैमरे से फोटो लें या गैलरी से चुनें।")
+            _visionState.value = AiTaskState.Error("Capture a photo with the camera or pick one from the gallery first.")
             return
         }
         viewModelScope.launch {
@@ -548,10 +704,10 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         val lang = _codingLanguage.value
 
         val fullPrompt = when (mode) {
-            "GENERATE" -> "Generate clean, complete, production-ready $lang code for: $input. Add brief Hindi comments explaining key parts."
-            "EXPLAIN" -> "Explain the following $lang code step-by-step in simple Hindi/Hinglish:\n\n$input"
-            "DEBUG" -> "Find bugs, fix errors, and provide the corrected $lang code with explanation in Hindi:\n\n$input"
-            "TERMUX" -> "Provide safe, step-by-step Termux commands and explanation in simple Hindi for: $input. Warn clearly before any file deletion or system change."
+            "GENERATE" -> "Generate clean, complete, production-ready $lang code for: $input. Add brief English comments explaining key parts."
+            "EXPLAIN" -> "Explain the following $lang code step-by-step in clear, simple English:\n\n$input"
+            "DEBUG" -> "Find bugs, fix errors, and provide the corrected $lang code with an explanation in English:\n\n$input"
+            "TERMUX" -> "Provide safe, step-by-step Termux commands and explanation in simple English for: $input. Warn clearly before any file deletion or system change."
             else -> input
         }
 
@@ -561,7 +717,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 try {
                     val result = geminiService.generateSingleReply(
                         settings = settings.value,
-                        systemPrompt = "You are an expert Android, Web, Python, and Termux coding mentor explaining clearly in Hindi/Hinglish.",
+                        systemPrompt = "You are an expert Android, Web, Python, and Termux coding mentor explaining clearly in English.",
                         prompt = fullPrompt
                     )
                     _codingOutput.value = result
@@ -596,9 +752,9 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 val doc = documentService.readDocumentFromUri(uri)
                 _loadedDocument.value = doc
                 _documentState.value = AiTaskState.Idle
-                _statusBanner.value = "${doc.displayName} लोड हो गई है।"
+                _statusBanner.value = "Loaded ${doc.displayName}."
             } catch (e: Exception) {
-                _documentState.value = AiTaskState.Error("फाइल पढ़ने में त्रुटि: ${e.localizedMessage}")
+                _documentState.value = AiTaskState.Error("Error reading file: ${e.localizedMessage}")
             }
         }
     }
@@ -610,11 +766,11 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val result = if (doc.isPdf && doc.pdfPagePreview != null) {
                     val q = customQuestion.ifBlank {
-                        "Is PDF document page (${doc.displayName}, total pages: ${doc.pageCount}) ko padho aur Hindi/Hinglish mein saaf summary aur mukhya baatein batao."
+                        "Read this PDF document page (${doc.displayName}, total pages: ${doc.pageCount}) and provide a clear summary and key points in English."
                     }
                     visionService.analyzePhoto(settings.value, doc.pdfPagePreview, q)
                 } else {
-                    val q = customQuestion.ifBlank { "Iska saransh (summary) aur mukhya bindu Hindi/Hinglish mein batao." }
+                    val q = customQuestion.ifBlank { "Provide a clear summary and key takeaways in English." }
                     geminiService.generateSingleReply(
                         settings = settings.value,
                         systemPrompt = aiService.buildSystemPrompt(settings.value, ""),
@@ -654,14 +810,14 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     fun exportDocumentTxt(uri: Uri, content: String) {
         viewModelScope.launch {
             val ok = documentService.writeTextToUri(uri, content)
-            _statusBanner.value = if (ok) "TXT फाइल सफलतापूर्वक सेव हो गई।" else "TXT सेव करने में त्रुटि।"
+            _statusBanner.value = if (ok) "TXT file saved successfully." else "Failed to save TXT file."
         }
     }
 
     fun exportDocumentPdf(uri: Uri, title: String, content: String) {
         viewModelScope.launch {
             val ok = documentService.writePdfToUri(uri, title, content)
-            _statusBanner.value = if (ok) "PDF दस्तावेज़ सफलतापूर्वक सेव हो गया।" else "PDF बनाने में त्रुटि।"
+            _statusBanner.value = if (ok) "PDF document saved successfully." else "Failed to generate PDF."
         }
     }
 
@@ -684,20 +840,20 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- Online Kaam AI Helper ---
+    // --- Online Services AI Helper ---
 
     fun askYesminAboutPortal(portalTitle: String, url: String) {
         openTool(ToolRoute.NONE)
         selectTab(AppTab.CHAT)
         sendChatMessage(
-            "Yesmin, \"$portalTitle\" ($url) par kaam kaise karte hain? Step-by-step Hindi mein samjhao aur zaroori documents bhi batao."
+            "Yesmin, how do I use \"$portalTitle\" ($url)? Explain step-by-step in simple English and list the required documents."
         )
     }
 
     fun explainBankSmsSafely(smsText: String) {
         selectTab(AppTab.CHAT)
         sendChatMessage(
-            "Yesmin, mera yeh bank SMS/entry samjhao (dhyan rahe main kabhi OTP/PIN share nahi karunga): \"$smsText\""
+            "Yesmin, explain this bank SMS/passbook entry safely in English (remember I will never share OTP or PIN): \"$smsText\""
         )
     }
 
@@ -720,10 +876,12 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(providerMode = AiProviderMode.FIREBASE_AI_LOGIC)
         }
         _chatState.value = AiTaskState.Idle
-        _connectionTestMessage.value = "✓ Default Firebase AI Logic (Keyless) चालू कर दिया गया।"
-        _statusBanner.value = "Default Firebase AI Logic चालू हो गया।"
+        _connectionTestMessage.value = "✓ Switched to Default Firebase AI Logic (Keyless)."
+        _statusBanner.value = "Default Firebase AI Logic enabled."
         if (testNow) {
             testGeminiConnection()
+        } else {
+            resumeHandsFreeIfEligible()
         }
     }
 
@@ -732,16 +890,16 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         val cleanModel = customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
         if (cleanKey.isBlank()) {
             if (!silentIfBlank) {
-                _connectionTestMessage.value = "कृपया पहले अपनी Gemini API Key बॉक्स में पेस्ट करें।"
-                _statusBanner.value = "API Key खाली है।"
+                _connectionTestMessage.value = "Please paste your Gemini API Key in the box first."
+                _statusBanner.value = "API Key is empty."
             }
             return
         }
         if (!isValidGeminiKeyFormat(cleanKey)) {
             if (!silentIfBlank) {
                 _connectionTestMessage.value =
-                    "यह सही Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)। बिना Key के चलाने के लिए 'Use Default Firebase AI' चुनें।"
-                _statusBanner.value = "कृपया सही 'AIza...' Gemini API Key डालें।"
+                    "This does not look like a valid Gemini API Key (Google AI Studio keys start with 'AIza'). To run without a key, choose 'Use Default Firebase AI'."
+                _statusBanner.value = "Please enter a valid 'AIza...' Gemini API Key."
             }
             return
         }
@@ -753,22 +911,22 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         val tail = cleanKey.takeLast(4)
-        _connectionTestMessage.value = "✓ Gemini API Key (...$tail) सेव हो गई है। अब कनेक्शन टेस्ट करें।"
-        _statusBanner.value = "API Key (...$tail) सेव हो गई।"
+        _connectionTestMessage.value = "✓ Gemini API Key (...$tail) saved. Now run connection test."
+        _statusBanner.value = "API Key (...$tail) saved."
     }
 
     fun saveApiKeyAndTest(apiKey: String, customRestModelId: String) {
         val cleanKey = cleanApiKeyInput(apiKey)
         val cleanModel = customRestModelId.trim().ifBlank { "gemini-2.5-flash" }
         if (cleanKey.isBlank()) {
-            _connectionTestMessage.value = "कृपया पहले अपनी Gemini API Key बॉक्स में पेस्ट करें।"
-            _statusBanner.value = "API Key खाली है।"
+            _connectionTestMessage.value = "Please paste your Gemini API Key in the box first."
+            _statusBanner.value = "API Key is empty."
             return
         }
         if (!isValidGeminiKeyFormat(cleanKey)) {
             _connectionTestMessage.value =
-                "यह सही Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)। बिना Key के चलाने के लिए 'Use Default Firebase AI' चुनें।"
-            _statusBanner.value = "कृपया सही 'AIza...' Gemini API Key डालें।"
+                "This does not look like a valid Gemini API Key (Google AI Studio keys start with 'AIza'). To run without a key, choose 'Use Default Firebase AI'."
+            _statusBanner.value = "Please enter a valid 'AIza...' Gemini API Key."
             return
         }
         privacyManager.updateSettings {
@@ -778,18 +936,18 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 customRestModelId = cleanModel
             )
         }
-        _statusBanner.value = "Gemini API Key सेव हो गई — कनेक्शन टेस्ट हो रहा है..."
+        _statusBanner.value = "Gemini API Key saved — testing connection..."
         testGeminiConnection()
     }
 
     fun testGeminiConnection() {
         viewModelScope.launch {
             _isTestingConnection.value = true
-            _connectionTestMessage.value = "कनेक्शन टेस्ट हो रहा है..."
+            _connectionTestMessage.value = "Testing connection..."
             val res = geminiService.testConnection(settings.value)
             val resultMsg = res.fold(
                 onSuccess = { it },
-                onFailure = { it.message ?: "कनेक्शन विफल रहा।" }
+                onFailure = { it.message ?: "Connection failed." }
             )
             _connectionTestMessage.value = resultMsg
             _isTestingConnection.value = false
@@ -801,14 +959,14 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             memoryService.clearChatHistory()
             _chatState.value = AiTaskState.Idle
-            _statusBanner.value = "चैट इतिहास साफ़ कर दिया गया।"
+            _statusBanner.value = "Chat history cleared."
         }
     }
 
     fun addManualMemory(fact: String) {
         viewModelScope.launch {
             memoryService.addMemory(fact, "Manual Note")
-            _statusBanner.value = "मेमोरी सुरक्षित कर ली गई।"
+            _statusBanner.value = "Memory saved."
         }
     }
 
@@ -821,7 +979,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     fun clearAllMemories() {
         viewModelScope.launch {
             memoryService.clearAllMemories()
-            _statusBanner.value = "सभी यादें (Memories) हटा दी गईं।"
+            _statusBanner.value = "All memories cleared."
         }
     }
 
@@ -833,7 +991,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
                 items = assistantItems.value
             )
             val ok = documentService.writeTextToUri(uri, payload)
-            _statusBanner.value = if (ok) "बैकअप डेटा सफलतापूर्वक एक्सपोर्ट हो गया।" else "एक्सपोर्ट विफल रहा।"
+            _statusBanner.value = if (ok) "Backup data exported successfully." else "Export failed."
         }
     }
 
@@ -854,7 +1012,7 @@ class YesminViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             reminderService.addItem(category, title, details, dueText, amountText)
-            _statusBanner.value = "${category.hindiTitle} सेव हो गया।"
+            _statusBanner.value = "${category.title} saved."
         }
     }
 

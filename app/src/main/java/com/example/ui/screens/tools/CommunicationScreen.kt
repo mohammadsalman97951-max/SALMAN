@@ -100,7 +100,7 @@ fun CommunicationScreen(
     ) {
         YesminHeaderBar(
             title = "Calls, SMS & WhatsApp",
-            subtitle = "कन्फर्मेशन के बाद ही डायलर या ड्राफ़्ट खुलेगा",
+            subtitle = "Dialer or message draft opens only after your confirmation",
             showBack = true,
             onBack = onBack
         )
@@ -113,7 +113,7 @@ fun CommunicationScreen(
             item {
                 NebulaCard {
                     Text(
-                        text = "Yesmin कभी भी बिना आपकी अनुमति के कॉल या मैसेज नहीं भेजती। ड्राफ़्ट तैयार होने के बाद Send/Call बटन आप स्वयं दबाएंगे।",
+                        text = "Yesmin never places calls or sends messages without your permission. Once the draft opens, you always press Send or Call yourself.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -124,13 +124,13 @@ fun CommunicationScreen(
                     ) {
                         Icon(Icons.Filled.Contacts, null, tint = LuminousCyan)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("फोन से Contact चुनें", color = TextPrimary)
+                        Text("Pick Contact from Phone", color = TextPrimary)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = contactName,
                         onValueChange = { contactName = it },
-                        label = { Text("नाम (Name)") },
+                        label = { Text("Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -138,7 +138,7 @@ fun CommunicationScreen(
                     OutlinedTextField(
                         value = phoneNumber,
                         onValueChange = { phoneNumber = it },
-                        label = { Text("फोन नंबर (Phone Number)") },
+                        label = { Text("Phone Number") },
                         placeholder = { Text("+9198...", color = TextMuted) },
                         singleLine = true,
                         modifier = Modifier
@@ -149,7 +149,7 @@ fun CommunicationScreen(
                     OutlinedTextField(
                         value = messageBody,
                         onValueChange = { messageBody = it },
-                        label = { Text("संदेश ड्राफ़्ट (Message)") },
+                        label = { Text("Message Draft") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -174,7 +174,7 @@ fun CommunicationScreen(
                     ) {
                         Icon(Icons.Filled.Call, null, tint = ObsidianBlack)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Phone Dialer खोलें", color = ObsidianBlack)
+                        Text("Open Phone Dialer", color = ObsidianBlack)
                     }
 
                     Button(
@@ -194,7 +194,7 @@ fun CommunicationScreen(
                     ) {
                         Icon(Icons.Filled.Sms, null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("SMS ड्राफ़्ट तैयार करें")
+                        Text("Prepare SMS Draft")
                     }
 
                     Button(
@@ -203,7 +203,7 @@ fun CommunicationScreen(
                                 onRequestConfirmation(
                                     PendingConfirmation.DraftWhatsApp(
                                         phoneNumber = phoneNumber.ifBlank { null },
-                                        message = messageBody.ifBlank { "Namaste!" }
+                                        message = messageBody.ifBlank { "Hello!" }
                                     )
                                 )
                             }
@@ -213,7 +213,7 @@ fun CommunicationScreen(
                     ) {
                         Icon(Icons.Filled.Message, null, tint = ObsidianBlack)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("WhatsApp ड्राफ़्ट खोलें", color = ObsidianBlack)
+                        Text("Open WhatsApp Draft", color = ObsidianBlack)
                     }
                 }
             }

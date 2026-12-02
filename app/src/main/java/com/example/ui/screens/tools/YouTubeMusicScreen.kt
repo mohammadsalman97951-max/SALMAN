@@ -61,7 +61,7 @@ fun YouTubeMusicScreen(
         "Arijit Singh romantic songs",
         "1990s Bollywood romantic hits",
         "Lata Mangeshkar classic songs",
-        "Hindi sad songs",
+        "Acoustic chill hits",
         "Aashiqui 2 full songs"
     )
 
@@ -72,7 +72,7 @@ fun YouTubeMusicScreen(
     ) {
         YesminHeaderBar(
             title = "YouTube & Music",
-            subtitle = "गायक, बोल या मूवी के नाम से आधिकारिक YouTube खोज",
+            subtitle = "Official YouTube search by singer, lyrics, or movie",
             showBack = true,
             onBack = onBack
         )
@@ -84,10 +84,10 @@ fun YouTubeMusicScreen(
         ) {
             item {
                 NebulaCard(borderColor = CompanionRose) {
-                    Text("गाना या वीडियो खोजें", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Search Song or Video", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "YouTube के आधिकारिक लिंक या ऐप में सीधे खोज परिणाम खुलेंगे (DRM/Premium बायपास नहीं किया जाता)।",
+                        text = "Opens official search results directly in the YouTube app or website (never bypasses DRM or Premium).",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -95,7 +95,7 @@ fun YouTubeMusicScreen(
                     OutlinedTextField(
                         value = songQuery,
                         onValueChange = { songQuery = it },
-                        placeholder = { Text("उदा: Kishore Kumar ke purane gane...", color = TextMuted) },
+                        placeholder = { Text("e.g. Kishore Kumar classic hits...", color = TextMuted) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -110,7 +110,7 @@ fun YouTubeMusicScreen(
                         ) {
                             Icon(Icons.Filled.PlayArrow, null, tint = ObsidianBlack)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("YouTube पर खोलें", color = ObsidianBlack)
+                            Text("Open on YouTube", color = ObsidianBlack)
                         }
                         OutlinedButton(
                             onClick = onVoiceSongRequest,
@@ -118,7 +118,7 @@ fun YouTubeMusicScreen(
                         ) {
                             Icon(Icons.Filled.Mic, null, tint = LuminousCyan)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("आवाज़ से बोलें", color = TextPrimary)
+                            Text("Speak Song", color = TextPrimary)
                         }
                     }
                 }
@@ -126,7 +126,7 @@ fun YouTubeMusicScreen(
 
             item {
                 NebulaCard {
-                    Text("लोकप्रिय म्यूज़िक कलेक्शन", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
+                    Text("Popular Music Collections", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

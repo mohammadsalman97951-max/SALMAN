@@ -38,21 +38,21 @@ class YesminAccessibilityService : AccessibilityService() {
 
     fun readVisibleScreenText(masterEnabled: Boolean): Pair<Boolean, String> {
         if (!masterEnabled) {
-            return false to "Phone Automation का मास्टर स्विच बंद है। पहले Phone Control या Settings में इसे चालू करें।"
+            return false to "Phone Automation master switch is off. Enable it first in Phone Control or Settings."
         }
         val root = rootInActiveWindow
-            ?: return false to "अभी स्क्रीन का टेक्स्ट पढ़ा नहीं जा सका। किसी ऐप की स्क्रीन पर जाकर दोबारा कोशिश करें।"
+            ?: return false to "Could not read screen text right now. Switch to another app screen and try again."
 
         val packageName = root.packageName?.toString().orEmpty().lowercase()
         val sensitivePackages = listOf("paytm", "phonepe", "gpay", "tez", "bhim", "sbi", "hdfc", "icici", "axis", "kotak", "uidai")
         if (sensitivePackages.any { packageName.contains(it) }) {
-            return false to "सुरक्षा कारणों से बैंकिंग, UPI या सरकारी ऑथेंटिकेशन स्क्रीन को पढ़ना ब्लॉक किया गया है।"
+            return false to "Blocked for security: banking, UPI, and government authentication screens cannot be read."
         }
 
         val collected = mutableListOf<String>()
         collectSafeText(root, collected, maxItems = 60)
         if (collected.isEmpty()) {
-            return false to "इस स्क्रीन पर पढ़ने योग्य कोई सामान्य टेक्स्ट नहीं मिला।"
+            return false to "No readable non-sensitive text found on this screen."
         }
         return true to collected.distinct().joinToString("\n")
     }
@@ -85,35 +85,35 @@ class YesminAccessibilityService : AccessibilityService() {
     }
 
     fun performBackAction(masterEnabled: Boolean): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
         val ok = performGlobalAction(GLOBAL_ACTION_BACK)
-        return ok to if (ok) "Back दबाया गया।" else "Back नहीं हो सका।"
+        return ok to if (ok) "Navigated Back." else "Could not perform Back action."
     }
 
     fun performHomeAction(masterEnabled: Boolean): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
         val ok = performGlobalAction(GLOBAL_ACTION_HOME)
-        return ok to if (ok) "Home स्क्रीन पर वापस गए।" else "Home पर नहीं जा सके।"
+        return ok to if (ok) "Returned to Home screen." else "Could not go to Home screen."
     }
 
     fun takeScreenshotAction(masterEnabled: Boolean): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val ok = performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
-            ok to if (ok) "स्क्रीनशॉट कमांड भेजा गया।" else "इस डिवाइस पर स्क्रीनशॉट नहीं हो सका।"
+            ok to if (ok) "Screenshot command sent." else "Screenshot could not be captured on this device."
         } else {
-            false to "आपके Android वर्ज़न (Android 8/OPPO A7) में Accessibility से डायरेक्ट स्क्रीनशॉट समर्थित नहीं है; कृपया Power + Volume Down बटन दबाएं।"
+            false to "Direct Accessibility screenshots require Android 9+; on Android 8/OPPO A7 press Power + Volume Down."
         }
     }
 
     fun performScroll(masterEnabled: Boolean, forward: Boolean): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
-        val root = rootInActiveWindow ?: return false to "सक्रिय स्क्रीन नहीं मिली।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
+        val root = rootInActiveWindow ?: return false to "No active screen found."
         val scrollable = findFirstScrollable(root)
         if (scrollable != null) {
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             if (scrollable.performAction(action)) {
-                return true to if (forward) "नीचे स्क्रॉल किया गया।" else "ऊपर स्क्रॉल किया गया।"
+                return true to if (forward) "Scrolled down." else "Scrolled up."
             }
         }
         // Fallback gesture swipe for API 24+
@@ -132,41 +132,41 @@ class YesminAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0L, 320L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val ok = dispatchGesture(gesture, null, null)
-        return ok to if (ok) "स्वाइप किया गया।" else "स्वाइप नहीं हो सका।"
+        return ok to if (ok) "Swiped." else "Swipe gesture failed."
     }
 
     fun clickNodeByText(masterEnabled: Boolean, targetText: String): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
         val clean = targetText.trim()
-        if (clean.isEmpty()) return false to "बटन का नाम लिखें।"
-        val root = rootInActiveWindow ?: return false to "कोई सक्रिय स्क्रीन नहीं मिली।"
+        if (clean.isEmpty()) return false to "Enter a button label."
+        val root = rootInActiveWindow ?: return false to "No active screen found."
         val nodes = root.findAccessibilityNodeInfosByText(clean)
         for (node in nodes) {
             var current: AccessibilityNodeInfo? = node
             while (current != null) {
                 if (current.isClickable && !current.isPassword) {
                     val ok = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    if (ok) return true to "\"$clean\" पर क्लिक किया गया।"
+                    if (ok) return true to "Clicked \"$clean\"."
                 }
                 current = current.parent
             }
         }
-        return false to "स्क्रीन पर \"$clean\" नाम का क्लिकेबल बटन नहीं मिला।"
+        return false to "No clickable button labeled \"$clean\" found on screen."
     }
 
     fun fillFocusedOrEditableField(masterEnabled: Boolean, textToFill: String): Pair<Boolean, String> {
-        if (!masterEnabled) return false to "Phone Automation बंद है।"
-        val root = rootInActiveWindow ?: return false to "कोई सक्रिय स्क्रीन नहीं मिली।"
+        if (!masterEnabled) return false to "Phone Automation is turned off."
+        val root = rootInActiveWindow ?: return false to "No active screen found."
         val target = findEditableNode(root)
-            ?: return false to "स्क्रीन पर कोई सुरक्षित टेक्स्ट बॉक्स नहीं मिला (पासवर्ड फ़ील्ड ब्लॉक रहते हैं)।"
+            ?: return false to "No safe editable text field found on screen (password fields stay blocked)."
         if (target.isPassword) {
-            return false to "सुरक्षा नियम: पासवर्ड फ़ील्ड में ऑटो-फिल की अनुमति नहीं है।"
+            return false to "Security rule: auto-filling password fields is not allowed."
         }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, textToFill)
         }
         val ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        return ok to if (ok) "टेक्स्ट बॉक्स में \"$textToFill\" भर दिया गया।" else "टेक्स्ट भरा नहीं जा सका।"
+        return ok to if (ok) "Filled \"$textToFill\" into the text field." else "Could not fill the text field."
     }
 
     private fun findFirstScrollable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {

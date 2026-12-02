@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">YESMIN AI</string>
     <string name="accessibility_service_label">YESMIN AI Phone Control</string>
-    <string name="accessibility_service_description">Optional user-controlled assistant automation. Helps Yesmin read visible non-sensitive screen text in Hindi, scroll, tap buttons, or draft text only when you explicitly turn on Phone Control and confirm actions. Password fields, OTPs, and banking security are never accessed.</string>
+    <string name="accessibility_service_description">Optional user-controlled assistant automation. Helps Yesmin read visible non-sensitive screen text, scroll, tap buttons, or draft text only when you explicitly turn on Phone Control and confirm actions. Password fields, OTPs, and banking security are never accessed.</string>
     <string name="tab_home">Home</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_tools">Tools</string>
-    <string name="tab_online">Online Kaam</string>
+    <string name="tab_online">Online Services</string>
     <string name="tab_settings">Settings</string>
 </resources>

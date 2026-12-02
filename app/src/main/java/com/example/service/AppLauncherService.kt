@@ -17,18 +17,18 @@ data class LaunchableApp(
 class AppLauncherService(private val context: Context) {
 
     private val knownApps = listOf(
-        Triple("YouTube", "यूट्यूब", listOf("com.google.android.youtube")),
-        Triple("WhatsApp", "व्हाट्सएप", listOf("com.whatsapp", "com.whatsapp.w4b")),
-        Triple("Facebook", "फेसबुक", listOf("com.facebook.katana", "com.facebook.lite")),
-        Triple("Instagram", "इंस्टाग्राम", listOf("com.instagram.android")),
-        Triple("Chrome", "क्रोम ब्राउज़र", listOf("com.android.chrome")),
-        Triple("Google Maps", "गूगल मैप्स", listOf("com.google.android.apps.maps")),
-        Triple("Camera", "कैमरा", emptyList()),
-        Triple("Gallery", "गैलरी", emptyList()),
-        Triple("Settings", "फोन सेटिंग्स", emptyList()),
-        Triple("Wi-Fi Settings", "वाई-फाई सेटिंग्स", emptyList()),
-        Triple("Phone", "डायलर / कॉल", emptyList()),
-        Triple("Messages", "मैसेज / SMS", emptyList())
+        Triple("YouTube", "Video & Music", listOf("com.google.android.youtube")),
+        Triple("WhatsApp", "Messaging & Calls", listOf("com.whatsapp", "com.whatsapp.w4b")),
+        Triple("Facebook", "Social Network", listOf("com.facebook.katana", "com.facebook.lite")),
+        Triple("Instagram", "Photos & Reels", listOf("com.instagram.android")),
+        Triple("Chrome", "Web Browser", listOf("com.android.chrome")),
+        Triple("Google Maps", "Navigation & Maps", listOf("com.google.android.apps.maps")),
+        Triple("Camera", "Photo & Video", emptyList()),
+        Triple("Gallery", "Photos & Albums", emptyList()),
+        Triple("Settings", "Phone Settings", emptyList()),
+        Triple("Wi-Fi Settings", "Network & Wi-Fi", emptyList()),
+        Triple("Phone", "Dialer & Calls", emptyList()),
+        Triple("Messages", "SMS & Texts", emptyList())
     )
 
     fun getAppInventory(): List<LaunchableApp> {
@@ -105,7 +105,7 @@ class AppLauncherService(private val context: Context) {
             key.contains("map") ->
                 launchPackageList(listOf("com.google.android.apps.maps"), "Google Maps")
 
-            else -> false to "$name के लिए कोई ऐप नहीं मिला।"
+            else -> false to "No matching app found for $name."
         }
     }
 
@@ -117,22 +117,22 @@ class AppLauncherService(private val context: Context) {
                 return try {
                     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context.startActivity(launchIntent)
-                    true to "$label खोल दिया गया है।"
+                    true to "Opened $label."
                 } catch (e: Exception) {
-                    false to "$label खोलने में समस्या आई: ${e.localizedMessage}"
+                    false to "Failed to open $label: ${e.localizedMessage}"
                 }
             }
         }
-        return false to "$label आपके फोन में इंस्टॉल नहीं मिला।"
+        return false to "$label is not installed on this device."
     }
 
     private fun launchSafeIntent(intent: Intent, label: String): Pair<Boolean, String> {
         return try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-            true to "$label खोल दिया गया है।"
+            true to "Opened $label."
         } catch (_: Exception) {
-            false to "$label इस डिवाइस पर नहीं खोला जा सका।"
+            false to "Could not open $label on this device."
         }
     }
 
@@ -146,7 +146,7 @@ class AppLauncherService(private val context: Context) {
             }
             if (appIntent.resolveActivity(context.packageManager) != null) {
                 context.startActivity(appIntent)
-                true to "YouTube पर \"$query\" के परिणाम खोले गए हैं।"
+                true to "Opened YouTube search results for \"$query\"."
             } else {
                 openWebUrl(searchUri.toString())
             }
@@ -161,9 +161,9 @@ class AppLauncherService(private val context: Context) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            true to "ब्राउज़र में लिंक खोला गया है।"
+            true to "Opened link in browser."
         } catch (_: Exception) {
-            false to "यह लिंक नहीं खोला जा सका।"
+            false to "Could not open this link."
         }
     }
 
@@ -178,7 +178,7 @@ class AppLauncherService(private val context: Context) {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).apply {
             putExtra("sms_body", message)
         }
-        return launchSafeIntent(intent, "SMS ड्राफ़्ट (Messages ऐप में तैयार)")
+        return launchSafeIntent(intent, "SMS Draft (ready in Messages)")
     }
 
     fun prepareWhatsAppDraft(phoneNumber: String?, message: String): Pair<Boolean, String> {
@@ -194,7 +194,7 @@ class AppLauncherService(private val context: Context) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
-                true to "WhatsApp में संदेश ड्राफ़्ट खोल दिया गया है (भेजने के लिए Send दबाएं)।"
+                true to "Opened WhatsApp message draft (tap Send to send)."
             } else {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -203,10 +203,10 @@ class AppLauncherService(private val context: Context) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
-                true to "WhatsApp में संदेश ड्राफ़्ट तैयार है।"
+                true to "WhatsApp message draft is ready."
             }
         } catch (_: Exception) {
-            false to "WhatsApp उपलब्ध नहीं है या संदेश तैयार नहीं हो सका।"
+            false to "WhatsApp is unavailable or message could not be drafted."
         }
     }
 }

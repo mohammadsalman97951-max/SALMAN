@@ -128,10 +128,10 @@ fun CameraVisionScreen(
     }
 
     val quickVisionPrompts = listOf(
-        "Is document par kya likha hai? Hindi mein batao.",
+        "What is written in this document? Explain clearly.",
         "Read this vehicle number plate.",
         "Is this document an insurance paper or RC?",
-        "Read this letter in Hindi.",
+        "Read and summarize this letter in simple English.",
         "Explain this photograph in detail."
     )
 
@@ -142,7 +142,7 @@ fun CameraVisionScreen(
     ) {
         YesminHeaderBar(
             title = "Camera & Gemini Vision",
-            subtitle = "फोटो, नंबर प्लेट, पत्र और दस्तावेज़ स्कैन",
+            subtitle = "Scan photos, number plates, letters & documents",
             showBack = true,
             onBack = onBack
         )
@@ -172,7 +172,7 @@ fun CameraVisionScreen(
                             ) {
                                 Icon(Icons.Filled.Refresh, null, tint = LuminousCyan)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("नई फोटो लें", color = TextPrimary)
+                                Text("Retake Photo", color = TextPrimary)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -184,7 +184,7 @@ fun CameraVisionScreen(
                             ) {
                                 Icon(Icons.Filled.PhotoLibrary, null, tint = ElectricViolet)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("गैलरी", color = TextPrimary)
+                                Text("Gallery", color = TextPrimary)
                             }
                         }
                     }
@@ -282,7 +282,7 @@ fun CameraVisionScreen(
                             ) {
                                 Icon(Icons.Filled.CameraAlt, null, tint = ObsidianBlack)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("फोटो खींचें", color = ObsidianBlack)
+                                Text("Take Photo", color = ObsidianBlack)
                             }
 
                             FilledIconButton(
@@ -309,15 +309,15 @@ fun CameraVisionScreen(
                         ) {
                             Icon(Icons.Filled.PhotoLibrary, null, tint = LuminousCyan)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("गैलरी से फोटो चुनें (Photo Picker)", color = TextPrimary)
+                            Text("Choose Photo from Gallery (Photo Picker)", color = TextPrimary)
                         }
                     }
                 } else {
                     NebulaCard {
-                        Text("कैमरा अनुमति (Camera Permission)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Camera Permission", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "दस्तावेज़, नंबर प्लेट या फोटो पढ़ने के लिए कैमरा अनुमति दें। आप चाहें तो बिना कैमरा अनुमति के गैलरी (Photo Picker) से भी फोटो चुन सकते हैं।",
+                            text = "Grant Camera permission to scan documents, number plates, or photos. You can also choose a photo from Gallery using the Photo Picker without Camera permission.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -328,7 +328,7 @@ fun CameraVisionScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("कैमरा चालू करें")
+                                Text("Enable Camera")
                             }
                             OutlinedButton(
                                 onClick = {
@@ -338,7 +338,7 @@ fun CameraVisionScreen(
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("गैलरी से चुनें", color = LuminousCyan)
+                                Text("Choose from Gallery", color = LuminousCyan)
                             }
                         }
                     }
@@ -348,7 +348,7 @@ fun CameraVisionScreen(
             // Quick Vision Presets & Question
             item {
                 NebulaCard {
-                    Text("इस फोटो के बारे में क्या पूछना है?", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("What do you want to ask about this photo?", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(quickVisionPrompts) { preset ->
@@ -365,7 +365,7 @@ fun CameraVisionScreen(
                     OutlinedTextField(
                         value = questionText,
                         onValueChange = { questionText = it },
-                        placeholder = { Text("उदा: इस कागज़ में क्या लिखा है? हिंदी में बताओ", color = TextMuted) },
+                        placeholder = { Text("e.g. What is written on this paper? Summarize it.", color = TextMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = LuminousCyan,
                             unfocusedBorderColor = NebulaBorder,
@@ -385,7 +385,7 @@ fun CameraVisionScreen(
                     ) {
                         Icon(Icons.Filled.SmartToy, null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Gemini Vision से जांचें")
+                        Text("Analyze with Gemini Vision")
                     }
                 }
             }
@@ -397,12 +397,12 @@ fun CameraVisionScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
                             CircularProgressIndicator(color = LuminousCyan, modifier = Modifier.size(22.dp))
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text("येसमिन तस्वीर पढ़ रही है...", color = TextSecondary)
+                            Text("Yesmin is reading the image...", color = TextSecondary)
                         }
                     }
                     is AiTaskState.Success -> {
                         NebulaCard(borderColor = LuminousCyan) {
-                            Text("Yesmin Vision परिणाम:", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
+                            Text("Yesmin Vision Result:", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(visionState.text, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                         }

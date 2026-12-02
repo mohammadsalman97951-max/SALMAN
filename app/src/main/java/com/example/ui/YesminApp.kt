@@ -15,12 +15,19 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
@@ -59,6 +66,8 @@ fun YesminApp(
     val activeTool by viewModel.activeTool.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
+    val isProcessingAudio by viewModel.isProcessingAudio.collectAsStateWithLifecycle()
+    val micAmplitude by viewModel.micAmplitude.collectAsStateWithLifecycle()
     val partialTranscript by viewModel.partialTranscript.collectAsStateWithLifecycle()
     val isSpeaking by viewModel.isSpeaking.collectAsStateWithLifecycle()
     val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
@@ -88,6 +97,14 @@ fun YesminApp(
     val screenReadoutResult by viewModel.screenReadoutResult.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun checkMicGranted(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    var autoMicPromptCompleted by rememberSaveable { mutableStateOf(checkMicGranted()) }
+    var pendingManualMicTap by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusBanner) {
         val msg = statusBanner ?: return@LaunchedEffect
@@ -112,11 +129,12 @@ fun YesminApp(
 
     val launchVoiceWithFallback: () -> Unit = {
         viewModel.startVoiceListening(
+            isAutoTriggered = false,
             onPermissionMissing = null,
             onFallbackDialog = {
                 val intent = viewModel.voiceService.buildSpeechDialogIntent(viewModel.settings.value)
                 runCatching { speechDialogLauncher.launch(intent) }.onFailure {
-                    viewModel.showBanner("इस डिवाइस पर वॉइस इनपुट उपलब्ध नहीं है — कृपया लिखकर पूछें।")
+                    viewModel.showBanner("Voice input is unavailable on this device — please type your question.")
                 }
             }
         )
@@ -125,26 +143,77 @@ fun YesminApp(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        autoMicPromptCompleted = true
+        val manualTap = pendingManualMicTap
+        pendingManualMicTap = false
         if (granted) {
-            launchVoiceWithFallback()
+            if (manualTap) {
+                launchVoiceWithFallback()
+            } else {
+                viewModel.startAutoHandsFreeSession(micGranted = true)
+            }
         } else {
-            viewModel.showBanner("वॉइस इस्तेमाल करने के लिए Microphone अनुमति देना ज़रूरी है।")
+            viewModel.showBanner("Microphone permission is required for hands-free voice conversation.")
+            if (!manualTap) {
+                viewModel.startAutoHandsFreeSession(micGranted = false)
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!checkMicGranted() && settings.continuousVoiceMode && !autoMicPromptCompleted) {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    val hasMic = checkMicGranted()
+                    viewModel.onLifecycleForegroundChanged(
+                        inForeground = true,
+                        micGranted = hasMic,
+                        readyForAutoStart = hasMic || autoMicPromptCompleted
+                    )
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.onLifecycleForegroundChanged(
+                        inForeground = false,
+                        micGranted = checkMicGranted(),
+                        readyForAutoStart = true
+                    )
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
     val handleMicToggle: () -> Unit = {
         if (isListening) {
-            viewModel.stopVoiceListening()
+            viewModel.stopVoiceListening(byUser = true)
         } else {
-            val hasMic = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
-            if (hasMic) {
+            if (checkMicGranted()) {
                 launchVoiceWithFallback()
             } else {
+                pendingManualMicTap = true
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
+        }
+    }
+
+    val handleToggleHandsFree: (Boolean) -> Unit = { enabled ->
+        val hasMic = checkMicGranted()
+        if (enabled && !hasMic) {
+            pendingManualMicTap = false
+            viewModel.toggleHandsFreeVoice(true, micGranted = false)
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            viewModel.toggleHandsFreeVoice(enabled, micGranted = hasMic)
         }
     }
 
@@ -284,10 +353,13 @@ fun YesminApp(
                         isListening = isListening,
                         isSpeaking = isSpeaking,
                         isThinking = chatState is AiTaskState.Loading || chatState is AiTaskState.Streaming,
+                        isProcessingAudio = isProcessingAudio,
+                        micAmplitude = micAmplitude,
                         partialTranscript = partialTranscript,
                         chatState = chatState,
                         ttsError = ttsError,
                         onMicToggle = handleMicToggle,
+                        onToggleHandsFree = handleToggleHandsFree,
                         onStopSpeaking = { viewModel.stopSpeaking() },
                         onRepeatLast = { viewModel.repeatLastVoiceReply() },
                         onSpeakText = { viewModel.speakMessage(it) },
@@ -304,6 +376,8 @@ fun YesminApp(
                         chatState = chatState,
                         isListening = isListening,
                         isSpeaking = isSpeaking,
+                        isProcessingAudio = isProcessingAudio,
+                        micAmplitude = micAmplitude,
                         partialTranscript = partialTranscript,
                         ttsError = ttsError,
                         onSendMessage = { viewModel.sendChatMessage(it) },
@@ -311,11 +385,7 @@ fun YesminApp(
                         onStopSpeaking = { viewModel.stopSpeaking() },
                         onRepeatLast = { viewModel.repeatLastVoiceReply() },
                         onSpeakText = { viewModel.speakMessage(it) },
-                        onToggleContinuousVoice = { enabled ->
-                            viewModel.privacyManager.updateSettings {
-                                it.copy(continuousVoiceMode = enabled)
-                            }
-                        },
+                        onToggleContinuousVoice = handleToggleHandsFree,
                         onClearChat = { viewModel.clearChatHistory() },
                         onRetryLast = { viewModel.retryLastPrompt() },
                         onSwitchToFirebaseAi = { viewModel.switchToDefaultFirebaseAi(testNow = false) },
@@ -349,7 +419,7 @@ fun YesminApp(
                         isTestingConnection = isTestingConnection,
                         ttsError = ttsError,
                         isSpeaking = isSpeaking,
-                        onUpdateSettings = { transform -> viewModel.privacyManager.updateSettings(transform) },
+                        onUpdateSettings = { transform -> viewModel.updateSettingsFromUi(transform) },
                         onSaveApiKeyOnly = { key, restModel, silent -> viewModel.saveApiKeyOnly(key, restModel, silent) },
                         onSaveApiKeyAndTest = { key, restModel -> viewModel.saveApiKeyAndTest(key, restModel) },
                         onSwitchToFirebaseAi = { viewModel.switchToDefaultFirebaseAi(testNow = true) },

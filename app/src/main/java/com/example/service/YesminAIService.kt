@@ -53,7 +53,7 @@ class YesminAIService(
             }
         }
 
-        // Note creation: "ek note likho"
+        // Note creation: "save note" / "ek note likho"
         if (lower.startsWith("ek note") || lower.contains("note likho") || lower.startsWith("save note")) {
             val noteBody = userText
                 .replace(Regex("(?i)yesmin|ek note likho|note likho|save note"), "")
@@ -61,12 +61,12 @@ class YesminAIService(
             if (noteBody.length > 2) {
                 return LocalIntentResult(
                     noteTitleToSave = noteBody,
-                    immediateReply = "Ji bilkul, maine aapka yeh note save kar liya hai: \"$noteBody\"."
+                    immediateReply = "Sure, I have saved your note: \"$noteBody\"."
                 )
             }
         }
 
-        // Reminder creation: "yaad dilana"
+        // Reminder creation: "remind me" / "yaad dilana"
         if (lower.contains("yaad dilana") || lower.contains("remind me")) {
             val reminderText = userText
                 .replace(Regex("(?i)yesmin|mujhe yaad dilana|yaad dilana|remind me"), "")
@@ -74,13 +74,13 @@ class YesminAIService(
             if (reminderText.length > 2) {
                 return LocalIntentResult(
                     reminderTitleToSave = reminderText,
-                    immediateReply = "Bilkul jaan, maine aapke Daily Assistant mein reminder save kar diya hai: \"$reminderText\". Agar aap chahein toh Tools -> Daily Assistant se phone ka Alarm bhi set kar sakte hain."
+                    immediateReply = "Got it! I have saved your reminder in Daily Assistant: \"$reminderText\". You can also set a phone alarm from Tools -> Daily Assistant."
                 )
             }
         }
 
         // Screen reading via Accessibility
-        if ((lower.contains("screen") && (lower.contains("samjhao") || lower.contains("kya likha") || lower.contains("read"))) ||
+        if ((lower.contains("screen") && (lower.contains("samjhao") || lower.contains("kya likha") || lower.contains("read") || lower.contains("explain"))) ||
             lower.contains("स्क्रीन पर क्या लिखा")
         ) {
             return LocalIntentResult(requestScreenExplain = true)
@@ -94,7 +94,7 @@ class YesminAIService(
             val query = extractMusicQuery(userText)
             if (query.isNotBlank()) {
                 return LocalIntentResult(
-                    immediateReply = "Ji, abhi YouTube kholkar aapke liye \"$query\" dhoondhti hoon.",
+                    immediateReply = "Opening YouTube to search for \"$query\" for you.",
                     actionSuggestion = YesminActionSuggestion(
                         label = "Open YouTube: $query",
                         type = ActionSuggestionType.YOUTUBE_SEARCH,
@@ -127,7 +127,7 @@ class YesminAIService(
             for ((keyword, appName) in appTargets) {
                 if (lower.contains(keyword)) {
                     return LocalIntentResult(
-                        immediateReply = "Ji, main abhi $appName kholne ki koshish kar rahi hoon.",
+                        immediateReply = "Trying to open $appName for you now.",
                         actionSuggestion = YesminActionSuggestion(
                             label = "Open $appName",
                             type = ActionSuggestionType.OPEN_APP,
@@ -143,10 +143,10 @@ class YesminAIService(
 
     private fun extractMusicQuery(raw: String): String {
         val cleaned = raw
-            .replace(Regex("(?i)yesmin|youtube par|youtube mein|youtube|par|chalao|lagao|dhoondo|search karo|play|gana|gaana|songs|song|music|ka|ke|ki"), " ")
+            .replace(Regex("(?i)yesmin|youtube par|youtube mein|on youtube|youtube|par|chalao|lagao|dhoondo|search karo|search|play|gana|gaana|songs|song|music|ka|ke|ki|for"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        return if (cleaned.length >= 2) "$cleaned song" else "Hindi romantic songs"
+        return if (cleaned.length >= 2) "$cleaned song" else "popular romantic songs"
     }
 
     fun streamConversation(
@@ -169,8 +169,8 @@ class YesminAIService(
         screenText: String
     ): String {
         val prompt = """
-            Neeche mere Android phone ki screen par dikh raha visible text hai. 
-            Ise saral aur pyaare Hindi/Hinglish mein samjhao aur batao ki main aage kya kar sakta hoon:
+            Below is the visible text currently on my Android phone screen.
+            Explain clearly in simple ${settings.language.displayName} what is shown and suggest what I can do next:
             
             $screenText
         """.trimIndent()

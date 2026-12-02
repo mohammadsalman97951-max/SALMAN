@@ -113,7 +113,7 @@ fun CodingStudioScreen(
     ) {
         YesminHeaderBar(
             title = "Coding Studio & Termux",
-            subtitle = "कोड लिखें, हिंदी में समझें, डिबग करें और सेव/शेयर करें",
+            subtitle = "Write code, get clear explanations, debug issues, and save or share",
             showBack = true,
             onBack = onBack
         )
@@ -146,9 +146,9 @@ fun CodingStudioScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("प्रॉम्प्ट या अपना कोड पेस्ट करें:", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Paste prompt or code:", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         OutlinedButton(onClick = { readFileLauncher.launch(arrayOf("text/*", "*/*")) }) {
-                            Text("फाइल खोलें", color = LuminousCyan)
+                            Text("Open File", color = LuminousCyan)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -157,7 +157,7 @@ fun CodingStudioScreen(
                         onValueChange = { promptOrCode = it },
                         placeholder = {
                             Text(
-                                "उदा: Termux mein Python Flask server banane ka script likho...",
+                                "e.g. Write a Termux script to set up a Python Flask server...",
                                 color = TextMuted
                             )
                         },
@@ -191,7 +191,7 @@ fun CodingStudioScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = LuminousCyan),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("हिंदी में समझें", color = ObsidianBlack)
+                            Text("Explain", color = ObsidianBlack)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -221,7 +221,7 @@ fun CodingStudioScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                         CircularProgressIndicator(color = LuminousCyan, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("कोड तैयार किया जा रहा है...", color = TextSecondary)
+                        Text("Preparing code...", color = TextSecondary)
                     }
                 }
             } else if (codingState is AiTaskState.Error) {
@@ -259,7 +259,7 @@ fun CodingStudioScreen(
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("Yesmin Code", codingOutput))
-                                    onShowMessage("कोड क्लिपबोर्ड पर कॉपी हो गया।")
+                                    onShowMessage("Code copied to clipboard.")
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {

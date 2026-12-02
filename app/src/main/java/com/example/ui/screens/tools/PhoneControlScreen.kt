@@ -82,7 +82,7 @@ fun PhoneControlScreen(
     ) {
         YesminHeaderBar(
             title = "Phone Control (Accessibility)",
-            subtitle = "वैकल्पिक व पारदर्शी स्क्रीन सहायता — केवल आपकी अनुमति से",
+            subtitle = "Optional & transparent screen assistance — only with your permission",
             showBack = true,
             onBack = onBack
         )
@@ -98,7 +98,7 @@ fun PhoneControlScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Master Phone Automation", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                             Text(
-                                text = "Accessibility Service: ${if (isAccessibilityConnected) "Connected (चालू)" else "Not enabled (बंद)"}",
+                                text = "Accessibility Service: ${if (isAccessibilityConnected) "Connected" else "Not enabled"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isAccessibilityConnected) EmeraldOnline else AmberWarning
                             )
@@ -122,7 +122,7 @@ fun PhoneControlScreen(
                     ) {
                         Icon(Icons.Filled.SettingsAccessibility, null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Android Accessibility Settings खोलें")
+                        Text("Open Android Accessibility Settings")
                     }
                 }
             }
@@ -137,7 +137,7 @@ fun PhoneControlScreen(
                         Icon(Icons.Filled.Security, null, tint = AmberWarning)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "सुरक्षा सीमाएं: Yesmin कभी Phone Lock, OTP, PIN, पासवर्ड, CAPTCHA, बैंकिंग सुरक्षा या सरकारी ऑथेंटिकेशन बायपास नहीं करती।",
+                            text = "Security Limits: Yesmin never bypasses Phone Lock, OTP, PIN, passwords, CAPTCHA, banking security, or government authentication.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -147,7 +147,7 @@ fun PhoneControlScreen(
 
             item {
                 NebulaCard {
-                    Text("सुरक्षित स्क्रीन क्रियाएं (Supported Actions)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Supported Screen Actions", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
@@ -157,7 +157,7 @@ fun PhoneControlScreen(
                     ) {
                         Icon(Icons.Filled.Visibility, null, tint = ObsidianBlack)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("स्क्रीन पर लिखा टेक्स्ट हिंदी में समझाएं", color = ObsidianBlack)
+                        Text("Explain Visible Screen Text", color = ObsidianBlack)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -212,13 +212,13 @@ fun PhoneControlScreen(
 
             item {
                 NebulaCard {
-                    Text("बटन क्लिक या फॉर्म भरें (पुष्टि के साथ)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Click Button or Fill Form (With Confirmation)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = buttonTextToClick,
                             onValueChange = { buttonTextToClick = it },
-                            placeholder = { Text("बटन का नाम लिखें...", color = TextMuted) },
+                            placeholder = { Text("Enter button label...", color = TextMuted) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -229,8 +229,8 @@ fun PhoneControlScreen(
                                     val target = buttonTextToClick
                                     onRequestConfirmation(
                                         PendingConfirmation.AutomationAction(
-                                            title = "बटन क्लिक की पुष्टि",
-                                            description = "क्या आप वर्तमान स्क्रीन पर \"$target\" बटन पर क्लिक करवाना चाहते हैं?",
+                                            title = "Confirm Button Click",
+                                            description = "Do you want to click the \"$target\" button on the current screen?",
                                             onConfirm = {
                                                 onRunAction("Click $target") { s, m -> s.clickNodeByText(m, target) }
                                             }
@@ -249,7 +249,7 @@ fun PhoneControlScreen(
                         OutlinedTextField(
                             value = textToFill,
                             onValueChange = { textToFill = it },
-                            placeholder = { Text("फॉर्म में भरने के लिए टेक्स्ट...", color = TextMuted) },
+                            placeholder = { Text("Text to fill in form...", color = TextMuted) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -260,8 +260,8 @@ fun PhoneControlScreen(
                                     val payload = textToFill
                                     onRequestConfirmation(
                                         PendingConfirmation.AutomationAction(
-                                            title = "टेक्स्ट भरने की पुष्टि",
-                                            description = "क्या आप सक्रिय गैर-पासवर्ड फ़ील्ड में \"$payload\" भरवाना चाहते हैं?",
+                                            title = "Confirm Fill Text",
+                                            description = "Do you want to fill \"$payload\" into the active non-password field?",
                                             onConfirm = {
                                                 onRunAction("Fill Text") { s, m -> s.fillFocusedOrEditableField(m, payload) }
                                             }
@@ -280,7 +280,7 @@ fun PhoneControlScreen(
             if (screenReadoutResult.isNotBlank()) {
                 item {
                     NebulaCard(borderColor = LuminousCyan) {
-                        Text("परिणाम:", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
+                        Text("Result:", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(screenReadoutResult, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }

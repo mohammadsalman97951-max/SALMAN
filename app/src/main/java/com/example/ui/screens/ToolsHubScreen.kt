@@ -66,16 +66,16 @@ fun ToolsHubScreen(
     onOpenTool: (ToolRoute) -> Unit
 ) {
     val tools = listOf(
-        ToolCardSpec(ToolRoute.CAMERA_VISION, Icons.Filled.CameraAlt, CompanionRose, "CameraX लाइव प्रीव्यू, OCR, नंबर प्लेट, RC/बीमा और फोटो प्रश्न-उत्तर"),
-        ToolCardSpec(ToolRoute.CODING_STUDIO, Icons.Filled.Code, LuminousCyan, "HTML, CSS, JS, Python, Java, Kotlin, Android और Termux कोड एडिटर"),
-        ToolCardSpec(ToolRoute.DOCUMENTS, Icons.Filled.Description, ElectricViolet, "PDF/TXT पढ़ें, सारांश बनाएं, रिज़्यूमे/पत्र लिखें और PDF एक्सपोर्ट करें"),
-        ToolCardSpec(ToolRoute.REMINDERS, Icons.Filled.Alarm, EmeraldOnline, "रिमाइंडर, नोट्स, टू-डू, खर्च, शॉपिंग, जन्मदिन व अलार्म सेट करें"),
-        ToolCardSpec(ToolRoute.APP_LAUNCHER, Icons.Filled.Apps, LuminousCyan, "YouTube, WhatsApp, Chrome, Maps, Settings व अन्य ऐप्स तुरंत खोलें"),
-        ToolCardSpec(ToolRoute.PHONE_CONTROL, Icons.Filled.TouchApp, ElectricViolet, "वैकल्पिक Accessibility सर्विस — स्क्रीन टेक्स्ट हिंदी में समझें और सुरक्षित कंट्रोल"),
-        ToolCardSpec(ToolRoute.YOUTUBE_MUSIC, Icons.Filled.MusicNote, CompanionRose, "गायक, बोल, मूवी या 1990 के गानों के लिए आधिकारिक YouTube सर्च"),
-        ToolCardSpec(ToolRoute.WEB_SEARCH, Icons.Filled.Search, LuminousCyan, "समाचार, मौसम, कीमतें और सरकारी जानकारी लाइव सोर्स लिंक के साथ"),
-        ToolCardSpec(ToolRoute.COMMUNICATION, Icons.Filled.Call, EmeraldOnline, "संपर्क चुनें, कॉल डायलर, SMS व WhatsApp ड्राफ़्ट (कन्फर्मेशन के बाद)"),
-        ToolCardSpec(ToolRoute.TERMUX_GUIDE, Icons.Filled.Terminal, ElectricViolet, "OPPO A7 विश्लेषण, प्रोजेक्ट स्ट्रक्चर और Termux से APK बनाने की सरल हिंदी गाइड")
+        ToolCardSpec(ToolRoute.CAMERA_VISION, Icons.Filled.CameraAlt, CompanionRose, "CameraX live preview, OCR, number plates, RC/insurance & photo Q&A"),
+        ToolCardSpec(ToolRoute.CODING_STUDIO, Icons.Filled.Code, LuminousCyan, "HTML, CSS, JS, Python, Java, Kotlin, Android & Termux code studio"),
+        ToolCardSpec(ToolRoute.DOCUMENTS, Icons.Filled.Description, ElectricViolet, "Read PDF/TXT, create summaries, write resumes/letters & export PDF"),
+        ToolCardSpec(ToolRoute.REMINDERS, Icons.Filled.Alarm, EmeraldOnline, "Set reminders, notes, to-dos, expenses, shopping lists & alarms"),
+        ToolCardSpec(ToolRoute.APP_LAUNCHER, Icons.Filled.Apps, LuminousCyan, "Open YouTube, WhatsApp, Chrome, Maps, Settings & other apps fast"),
+        ToolCardSpec(ToolRoute.PHONE_CONTROL, Icons.Filled.TouchApp, ElectricViolet, "Optional Accessibility service — read screen text clearly & safe controls"),
+        ToolCardSpec(ToolRoute.YOUTUBE_MUSIC, Icons.Filled.MusicNote, CompanionRose, "Official YouTube search by singer, lyrics, movie, or 90s hits"),
+        ToolCardSpec(ToolRoute.WEB_SEARCH, Icons.Filled.Search, LuminousCyan, "News, weather, prices, and official information with live source links"),
+        ToolCardSpec(ToolRoute.COMMUNICATION, Icons.Filled.Call, EmeraldOnline, "Pick contacts, open dialer, draft SMS & WhatsApp messages with confirmation"),
+        ToolCardSpec(ToolRoute.TERMUX_GUIDE, Icons.Filled.Terminal, ElectricViolet, "OPPO A7 analysis, project structure & step-by-step Termux APK build guide")
     )
 
     Column(
@@ -84,8 +84,8 @@ fun ToolsHubScreen(
             .background(ObsidianBlack)
     ) {
         YesminHeaderBar(
-            title = "YESMIN टूल्स स्टूडियो",
-            subtitle = "सभी स्मार्ट टूल्स, कैमरा, कोडिंग, डॉक्यूमेंट्स और फोन कंट्रोल"
+            title = "YESMIN Tools Studio",
+            subtitle = "All smart tools for camera, coding, documents & phone control"
         )
 
         LazyColumn(

@@ -210,7 +210,7 @@ fun SettingsScreen(
 
     val sectionChips = listOf(
         "Gemini API Key",
-        "Voice / आवाज़",
+        "Voice",
         "Personality",
         "Memory",
         "Permissions",
@@ -223,8 +223,8 @@ fun SettingsScreen(
             .background(ObsidianBlack)
     ) {
         YesminHeaderBar(
-            title = "YESMIN AI सेटिंग्स",
-            subtitle = "Gemini API Key, आवाज़, व्यक्तित्व, मेमोरी और अनुमतियां",
+            title = "YESMIN AI Settings",
+            subtitle = "Gemini API Key, voice, personality, memory & permissions",
             trailingContent = {
                 YesminStatusPill(isOnline = isOnline)
             }
@@ -310,7 +310,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "अपनी Personal Gemini API Key डालें:",
+                        text = "Enter Your Personal Gemini API Key:",
                         style = MaterialTheme.typography.labelLarge,
                         color = LuminousCyan,
                         modifier = Modifier.weight(1f)
@@ -325,7 +325,7 @@ fun SettingsScreen(
                                 pasteNotice = null
                                 onSaveApiKeyOnly(cleaned, restModelDraft, false)
                             } else {
-                                pasteNotice = "क्लिपबोर्ड खाली है — पहले अपनी API Key कॉपी करें।"
+                                pasteNotice = "Clipboard is empty — please copy your API Key first."
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -345,7 +345,7 @@ fun SettingsScreen(
                         pasteNotice = null
                     },
                     label = { Text("Gemini API Key (AIza...)") },
-                    placeholder = { Text("यहाँ अपनी Gemini API Key पेस्ट करें...", color = TextMuted) },
+                    placeholder = { Text("Paste your Gemini API Key here...", color = TextMuted) },
                     singleLine = true,
                     visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -375,11 +375,11 @@ fun SettingsScreen(
                 val keyStatusText = when {
                     pasteNotice != null -> pasteNotice!!
                     apiKeyDraft.isNotBlank() && apiKeyDraft.trim() != settings.customApiKey ->
-                        "बॉक्स की Key अभी सेव नहीं हुई — नीचे 'Save Key' दबाएं।"
+                        "Key in box is not saved yet — tap 'Save Key' below."
                     settings.customApiKey.isNotBlank() ->
-                        "✓ सुरक्षित सेव है (...${settings.customApiKey.takeLast(4)}) • Active Mode: ${settings.providerMode.title}"
+                        "✓ Securely saved (...${settings.customApiKey.takeLast(4)}) • Active Mode: ${settings.providerMode.title}"
                     else ->
-                        "अभी कोई Personal Key सेव नहीं है।"
+                        "No Personal API Key saved yet."
                 }
                 val keyStatusColor = when {
                     pasteNotice != null -> CoralError
@@ -482,8 +482,8 @@ fun SettingsScreen(
 
                 if (!connectionTestMessage.isNullOrBlank() || isTestingConnection) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    val statusMsg = connectionTestMessage ?: "कनेक्शन टेस्ट हो रहा है..."
-                    val isSuccess = statusMsg.contains("सफल") || statusMsg.startsWith("✓")
+                    val statusMsg = connectionTestMessage ?: "Testing connection..."
+                    val isSuccess = statusMsg.contains("successful", ignoreCase = true) || statusMsg.startsWith("✓")
                     val borderCol = when {
                         isTestingConnection -> LuminousCyan
                         isSuccess -> EmeraldOnline
@@ -507,7 +507,7 @@ fun SettingsScreen(
                                     onClick = onSwitchToFirebaseAi,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Use Default Firebase AI (बिना Key के चलाएं)", color = LuminousCyan)
+                                    Text("Use Default Firebase AI (Run Without Key)", color = LuminousCyan)
                                 }
                             }
                         }
@@ -520,7 +520,7 @@ fun SettingsScreen(
                     color = AmberWarning.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "सुरक्षा चेतावनी: किसी भी Android APK के अंदर सीधे API Key रखना 100% सुरक्षित नहीं होता (APK को डीकंपाइल किया जा सकता है)। Production उपयोग के लिए Backend Proxy URL या डिफ़ॉल्ट Firebase AI Logic (App Check) का उपयोग करें।",
+                        text = "Security Notice: Storing an API Key directly inside any Android APK is never 100% secure (APKs can be decompiled). For production apps, prefer a Backend Proxy URL or default Firebase AI Logic (App Check).",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmberWarning,
                         modifier = Modifier.padding(10.dp)
@@ -568,7 +568,7 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Temperature (रचनात्मकता): ${"%.1f".format(tempDraft)}",
+                    text = "Temperature (Creativity): ${"%.1f".format(tempDraft)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
                 )
@@ -622,7 +622,7 @@ fun SettingsScreen(
                     Text(
                         text = connectionTestMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (connectionTestMessage.contains("सफल")) EmeraldOnline else CoralError
+                        color = if (connectionTestMessage.contains("successful", ignoreCase = true) || connectionTestMessage.startsWith("✓")) EmeraldOnline else CoralError
                     )
                 }
             }
@@ -636,12 +636,12 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.RecordVoiceOver, null, tint = LuminousCyan)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("वॉइस सेटिंग्स (बोलकर जवाब देना)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Voice Settings (Spoken Replies)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SettingSwitchRow(
-                    title = "Auto Speak Replies (उत्तर बोलकर सुनाएं)",
+                    title = "Auto Speak Replies",
                     checked = settings.autoSpeakReplies,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(autoSpeakReplies = v) } }
                 )
@@ -662,13 +662,13 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = ObsidianBlack, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("बोलकर जांचें", color = ObsidianBlack)
+                        Text("Test Voice", color = ObsidianBlack)
                     }
                     if (isSpeaking) {
                         OutlinedButton(onClick = onStopVoice) {
                             Icon(Icons.Filled.Stop, null, tint = CompanionRose, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("रुकें", color = CompanionRose)
+                            Text("Stop", color = CompanionRose)
                         }
                     } else {
                         OutlinedButton(onClick = onOpenSystemTtsSettings) {
@@ -712,7 +712,7 @@ fun SettingsScreen(
                 )
 
                 if (availableVoices.isNotEmpty()) {
-                    Text("Available Hindi / Indian Voices:", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Text("Available English / Indian Voices:", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     availableVoices.take(6).forEach { voice ->
                         FilterChip(
@@ -734,7 +734,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Psychology, null, tint = LuminousCyan)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("व्यक्तित्व और भाषा (Personality & Language)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Personality & Language", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -745,7 +745,7 @@ fun SettingsScreen(
                             userNameDraft = it
                             onUpdateSettings { s -> s.copy(userName = it) }
                         },
-                        label = { Text("आपका नाम (Yesmin आपको इसी नाम से बुलाएगी)") },
+                        label = { Text("Your Name (Yesmin will address you by this name)") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = LuminousCyan,
@@ -810,12 +810,12 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Memory, null, tint = ElectricViolet)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("मेमोरी और प्राइवेसी (Memory & History)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Memory & History", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SettingSwitchRow(
-                    title = "Conversation Memory (बातें याद रखें)",
+                    title = "Conversation Memory (Remember key facts)",
                     checked = settings.memoryEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(memoryEnabled = v) } }
                 )
@@ -840,7 +840,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = newMemoryText,
                         onValueChange = { newMemoryText = it },
-                        placeholder = { Text("नई मेमोरी जोड़ें (जैसे: मेरा शहर लखनऊ है)", color = TextMuted) },
+                        placeholder = { Text("Add a new memory (e.g., My city is Lucknow)", color = TextMuted) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -885,7 +885,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Security, null, tint = LuminousCyan)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("अनुमतियां और फोन कंट्रोल (Permissions)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Permissions & Phone Control", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -921,7 +921,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .onGloballyPositioned { sectionOffsets[5] = it.positionInParent().y.toInt() }
             ) {
-                Text("डायग्नोस्टिक्स, बैकअप और जानकारी", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text("Diagnostics, Backup & About", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
@@ -1022,7 +1022,7 @@ private fun PermissionStatusRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             Text(
-                text = if (granted) "Granted (चालू)" else "Not granted (अनुमति बाकी)",
+                text = if (granted) "Granted" else "Not granted",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (granted) EmeraldOnline else AmberWarning
             )

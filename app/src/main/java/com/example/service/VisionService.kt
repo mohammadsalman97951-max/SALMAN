@@ -13,7 +13,7 @@ class VisionService(
         question: String
     ): String {
         val effectivePrompt = question.ifBlank {
-            "Is photo ko dhyaan se dekho aur Hindi/Hinglish mein samjhao ki ismein kya hai. Agar koi text, number plate, ya document hai toh saaf padh kar batao."
+            "Look closely at this photo and explain clearly what is in it. If there is any text, number plate, or document, read it accurately."
         }
         val systemPrompt = aiService.buildSystemPrompt(settings, "")
         return geminiService.analyzeImage(

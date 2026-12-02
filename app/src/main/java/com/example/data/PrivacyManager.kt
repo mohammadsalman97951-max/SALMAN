@@ -39,8 +39,8 @@ class PrivacyManager(context: Context) {
         }.getOrDefault(YesminPersonality.ROMANTIC)
 
         val language = runCatching {
-            YesminLanguage.valueOf(prefs.getString("language", YesminLanguage.HINGLISH.name)!!)
-        }.getOrDefault(YesminLanguage.HINGLISH)
+            YesminLanguage.valueOf(prefs.getString("language", YesminLanguage.ENGLISH.name)!!)
+        }.getOrDefault(YesminLanguage.ENGLISH)
 
         val provider = runCatching {
             AiProviderMode.valueOf(prefs.getString("provider_mode", AiProviderMode.FIREBASE_AI_LOGIC.name)!!)
@@ -65,7 +65,7 @@ class PrivacyManager(context: Context) {
             ?.ifBlank { "gemini-2.5-flash" } ?: "gemini-2.5-flash"
 
         return YesminSettings(
-            userName = prefs.getString("user_name", "Dost") ?: "Dost",
+            userName = prefs.getString("user_name", "Friend") ?: "Friend",
             personality = personality,
             language = language,
             providerMode = effectiveProvider,
@@ -77,7 +77,7 @@ class PrivacyManager(context: Context) {
             maxTokens = prefs.getInt("max_tokens", 1024).coerceIn(128, 4096),
             memoryEnabled = prefs.getBoolean("memory_enabled", true),
             autoSpeakReplies = prefs.getBoolean("auto_speak", true),
-            continuousVoiceMode = prefs.getBoolean("continuous_voice", false),
+            continuousVoiceMode = prefs.getBoolean("continuous_voice", true),
             voiceSpeed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.5f, 1.8f),
             voicePitch = prefs.getFloat("voice_pitch", 1.05f).coerceIn(0.6f, 1.5f),
             preferredVoiceName = prefs.getString("preferred_voice_name", "").orEmpty(),
@@ -104,7 +104,7 @@ class PrivacyManager(context: Context) {
         _settings.value = updated
         val encryptedKey = if (updated.customApiKey.isNotBlank()) encryptSecret(updated.customApiKey) else ""
         prefs.edit()
-            .putString("user_name", updated.userName.ifBlank { "Dost" })
+            .putString("user_name", updated.userName.ifBlank { "Friend" })
             .putString("personality", updated.personality.name)
             .putString("language", updated.language.name)
             .putString("provider_mode", updated.providerMode.name)

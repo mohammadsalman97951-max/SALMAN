@@ -122,7 +122,7 @@ class GeminiService(private val context: Context) {
         userPrompt: String
     ): Flow<String> = flow {
         if (!isOnline()) {
-            val msg = "इंटरनेट कनेक्शन उपलब्ध नहीं है। कृपया Wi-Fi या मोबाइल डेटा चालू करें।"
+            val msg = "No internet connection available. Please turn on Wi-Fi or mobile data."
             recordDiagnostic("Offline", msg, true)
             throw IOException(msg)
         }
@@ -168,7 +168,7 @@ class GeminiService(private val context: Context) {
                     }
                     val fallbackText = response.text.orEmpty()
                     if (fallbackText.isBlank()) {
-                        throw IllegalStateException("Gemini से खाली उत्तर मिला। कृपया फिर से प्रयास करें।")
+                        throw IllegalStateException("Received an empty response from Gemini. Please try again.")
                     }
                     emit(fallbackText)
                 }
@@ -177,7 +177,7 @@ class GeminiService(private val context: Context) {
 
             AiProviderMode.CUSTOM_API_KEY -> {
                 if (settings.customApiKey.isBlank()) {
-                    throw IllegalStateException("कृपया Settings में अपना Gemini API Key दर्ज करें या Firebase AI Logic चुनें।")
+                    throw IllegalStateException("Please enter your Gemini API Key in Settings or switch to Firebase AI Logic.")
                 }
                 val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                 val reply = callDirectGeminiRestWithRetry(
@@ -187,6 +187,7 @@ class GeminiService(private val context: Context) {
                     history = safeHistory,
                     userPrompt = userPrompt,
                     bitmap = null,
+                    inlineAudioWav = null,
                     temperature = settings.temperature,
                     maxTokens = settings.maxTokens
                 )
@@ -196,7 +197,7 @@ class GeminiService(private val context: Context) {
 
             AiProviderMode.BACKEND_PROXY -> {
                 if (settings.backendProxyUrl.isBlank()) {
-                    throw IllegalStateException("कृपया Settings में वैध Backend Proxy URL दर्ज करें।")
+                    throw IllegalStateException("Please enter a valid Backend Proxy URL in Settings.")
                 }
                 val reply = callBackendProxy(
                     proxyUrl = settings.backendProxyUrl,
@@ -218,7 +219,7 @@ class GeminiService(private val context: Context) {
         prompt: String
     ): String {
         if (!isOnline()) {
-            throw IOException("इंटरनेट कनेक्शन बंद है। कृपया नेटवर्क जांचें।")
+            throw IOException("Internet connection is off. Please check your network.")
         }
         return retryTransient {
             when (settings.providerMode) {
@@ -229,7 +230,7 @@ class GeminiService(private val context: Context) {
                     }
                     val text = response.text
                     if (text.isNullOrBlank()) {
-                        throw IllegalStateException("AI से उत्तर प्राप्त नहीं हुआ।")
+                        throw IllegalStateException("No response received from AI.")
                     }
                     recordDiagnostic("Firebase AI OK", "Single reply (${settings.selectedModel.modelId})", false)
                     text
@@ -237,7 +238,7 @@ class GeminiService(private val context: Context) {
 
                 AiProviderMode.CUSTOM_API_KEY -> {
                     if (settings.customApiKey.isBlank()) {
-                        throw IllegalStateException("Gemini API Key खाली है। Settings में सेट करें।")
+                        throw IllegalStateException("Gemini API Key is empty. Set it in Settings.")
                     }
                     val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                     callDirectGeminiRestWithRetry(
@@ -247,6 +248,7 @@ class GeminiService(private val context: Context) {
                         history = emptyList(),
                         userPrompt = prompt,
                         bitmap = null,
+                        inlineAudioWav = null,
                         temperature = settings.temperature,
                         maxTokens = settings.maxTokens
                     )
@@ -254,7 +256,7 @@ class GeminiService(private val context: Context) {
 
                 AiProviderMode.BACKEND_PROXY -> {
                     if (settings.backendProxyUrl.isBlank()) {
-                        throw IllegalStateException("Backend Proxy URL खाली है।")
+                        throw IllegalStateException("Backend Proxy URL is empty.")
                     }
                     callBackendProxy(
                         proxyUrl = settings.backendProxyUrl,
@@ -276,7 +278,7 @@ class GeminiService(private val context: Context) {
         prompt: String
     ): String {
         if (!isOnline()) {
-            throw IOException("इंटरनेट कनेक्शन उपलब्ध नहीं है। फोटो विश्लेषण के लिए ऑनलाइन होना ज़रूरी है।")
+            throw IOException("No internet connection. Please connect online to analyze photos.")
         }
         val scaledBitmap = scaleBitmapForLowRam(bitmap, maxDim = 1280)
         return retryTransient {
@@ -293,7 +295,7 @@ class GeminiService(private val context: Context) {
                     }
                     val text = response.text
                     if (text.isNullOrBlank()) {
-                        throw IllegalStateException("तस्वीर से कोई जानकारी नहीं मिल सकी।")
+                        throw IllegalStateException("Could not extract any information from the image.")
                     }
                     recordDiagnostic("Vision OK", "Analyzed photo via ${settings.selectedModel.modelId}", false)
                     text
@@ -301,7 +303,7 @@ class GeminiService(private val context: Context) {
 
                 AiProviderMode.CUSTOM_API_KEY -> {
                     if (settings.customApiKey.isBlank()) {
-                        throw IllegalStateException("Gemini API Key खाली है।")
+                        throw IllegalStateException("Gemini API Key is empty.")
                     }
                     val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                     callDirectGeminiRestWithRetry(
@@ -311,16 +313,87 @@ class GeminiService(private val context: Context) {
                         history = emptyList(),
                         userPrompt = prompt,
                         bitmap = scaledBitmap,
+                        inlineAudioWav = null,
                         temperature = settings.temperature,
                         maxTokens = settings.maxTokens
                     )
                 }
 
                 AiProviderMode.BACKEND_PROXY -> {
-                    throw IllegalStateException("फ़ोटो विश्लेषण के लिए Firebase AI Logic या Personal API Key मोड चुनें।")
+                    throw IllegalStateException("Select Firebase AI Logic or Personal API Key mode for photo analysis.")
                 }
             }
         }
+    }
+
+    suspend fun transcribeSpokenAudio(
+        settings: YesminSettings,
+        wavBytes: ByteArray
+    ): String {
+        if (wavBytes.size <= 44) return ""
+        if (!isOnline()) {
+            throw IOException("Internet connection is off. Please turn on Wi-Fi or mobile data.")
+        }
+
+        val transcriptionPrompt = """
+            Listen carefully to the user's spoken audio and transcribe EXACTLY what the user said.
+            - The user may speak in Hindi, Hinglish, or English.
+            - Preserve app names (WhatsApp, YouTube, Settings, Chrome, Maps) and "Yesmin" cleanly.
+            - Return ONLY the clean spoken sentence without quotes, timestamps, or commentary.
+            - If the audio contains only silence, breathing, tap noise, or unintelligible background sound with no words, reply with exactly: [NO_SPEECH]
+        """.trimIndent()
+
+        val rawTranscript = retryTransient {
+            when (settings.providerMode) {
+                AiProviderMode.FIREBASE_AI_LOGIC -> {
+                    val model = Firebase.ai.generativeModel(
+                        modelName = settings.selectedModel.modelId,
+                        generationConfig = generationConfig {
+                            temperature = 0.1f
+                            maxOutputTokens = 180
+                        }
+                    )
+                    val response = withTimeout(35_000L) {
+                        model.generateContent(
+                            content {
+                                inlineData(wavBytes, "audio/wav")
+                                text(transcriptionPrompt)
+                            }
+                        )
+                    }
+                    response.text.orEmpty()
+                }
+
+                AiProviderMode.CUSTOM_API_KEY -> {
+                    if (settings.customApiKey.isBlank()) {
+                        throw IllegalStateException("Gemini API Key is empty. Enter it in Settings or switch to Default AI.")
+                    }
+                    val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
+                    callDirectGeminiRestWithRetry(
+                        apiKey = settings.customApiKey,
+                        modelId = restModel,
+                        systemPrompt = "You are an accurate multilingual speech-to-text transcriber for Hindi, Hinglish, and English.",
+                        history = emptyList(),
+                        userPrompt = transcriptionPrompt,
+                        bitmap = null,
+                        inlineAudioWav = wavBytes,
+                        temperature = 0.1f,
+                        maxTokens = 180
+                    )
+                }
+
+                AiProviderMode.BACKEND_PROXY -> {
+                    throw IllegalStateException("Direct voice audio requires Firebase AI Logic or Personal API Key mode in Settings.")
+                }
+            }
+        }
+
+        val cleaned = rawTranscript.trim()
+        if (cleaned.isBlank() || cleaned.contains("[NO_SPEECH]", ignoreCase = true)) {
+            return ""
+        }
+        recordDiagnostic("Voice Audio OK", "Heard: ${cleaned.take(60)}", false)
+        return cleaned.trim('"', '\'', ' ')
     }
 
     suspend fun testConnection(settings: YesminSettings): Result<String> {
@@ -330,17 +403,18 @@ class GeminiService(private val context: Context) {
                 AiProviderMode.CUSTOM_API_KEY -> {
                     val key = settings.customApiKey.trim()
                     if (key.isBlank()) {
-                        throw IllegalStateException("Gemini API Key खाली है। कृपया पहले अपनी Key डालें।")
+                        throw IllegalStateException("Gemini API Key is empty. Please enter your key first.")
                     }
                     resolvedRestModelByKey.remove(key)
                     val restModel = settings.customRestModelId.ifBlank { "gemini-2.5-flash" }
                     callDirectGeminiRestWithRetry(
                         apiKey = key,
                         modelId = restModel,
-                        systemPrompt = "You are Yesmin AI. Reply with one warm short Hindi confirmation line.",
+                        systemPrompt = "You are Yesmin AI. Reply with one warm short English confirmation line.",
                         history = emptyList(),
-                        userPrompt = "Yesmin, connection test successful hai kya? Ek chhota jawab do.",
+                        userPrompt = "Yesmin, is the connection test working? Give a short reply.",
                         bitmap = null,
+                        inlineAudioWav = null,
                         temperature = settings.temperature,
                         maxTokens = 128
                     )
@@ -348,20 +422,20 @@ class GeminiService(private val context: Context) {
                 else -> {
                     generateSingleReply(
                         settings = settings,
-                        systemPrompt = "You are Yesmin AI. Reply with one warm short Hindi confirmation line.",
-                        prompt = "Yesmin, connection test successful hai kya? Ek chhota jawab do."
+                        systemPrompt = "You are Yesmin AI. Reply with one warm short English confirmation line.",
+                        prompt = "Yesmin, is the connection test working? Give a short reply."
                     )
                 }
             }
             val elapsed = System.currentTimeMillis() - start
             recordDiagnostic("Test Success (${elapsed}ms)", reply.take(80), false)
-            Result.success("कनेक्शन सफल (${elapsed} ms): $reply")
+            Result.success("Connection successful (${elapsed} ms): $reply")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val hindiError = toFriendlyHindiError(e)
-            recordDiagnostic("Test Failed", hindiError, true)
-            Result.failure(Exception(hindiError, e))
+            val friendlyError = toFriendlyHindiError(e)
+            recordDiagnostic("Test Failed", friendlyError, true)
+            Result.failure(Exception(friendlyError, e))
         }
     }
 
@@ -370,29 +444,29 @@ class GeminiService(private val context: Context) {
         Log.w(TAG, "Gemini request warning: ${raw.take(200)}")
         return when {
             e is TimeoutCancellationException ->
-                "सर्वर से जवाब आने में समय सीमा पूरी हो गई। कृपया नेटवर्क जांचें और फिर कोशिश करें।"
+                "Request timed out waiting for the server. Please check your network and try again."
             e is IOException -> {
                 val detail = raw.take(120)
                 if (detail.isNotBlank()) {
-                    "नेटवर्क/कनेक्शन त्रुटि: $detail"
+                    "Network/connection error: $detail"
                 } else {
-                    "इंटरनेट या नेटवर्क समस्या है। कृपया अपना मोबाइल डेटा/Wi-Fi जांचें।"
+                    "Internet or network issue. Please check your mobile data or Wi-Fi."
                 }
             }
             raw.contains("API_KEY_INVALID", ignoreCase = true) ||
                 raw.contains("API key not valid", ignoreCase = true) ||
                 raw.contains("HTTP 401") ->
-                "आपकी Gemini API Key गलत या अमान्य है। कृपया Google AI Studio से सही Key (AIza...) कॉपी करके Save करें।"
+                "Your Gemini API Key is invalid or incorrect. Copy a valid key (starts with AIza...) from Google AI Studio and save it."
             raw.contains("HTTP 403") || raw.contains("App Check", ignoreCase = true) ->
-                "अनुमति/App Check त्रुटि (403): ${raw.take(160)}"
+                "Permission / App Check error (403): ${raw.take(160)}"
             raw.contains("HTTP 404") ->
-                "चुना गया Gemini मॉडल उपलब्ध नहीं है (404)। मॉडल 'gemini-2.5-flash' चुनकर दोबारा टेस्ट करें।"
+                "Selected Gemini model is unavailable (404). Select 'gemini-2.5-flash' and test again."
             raw.contains("429") || raw.contains("quota", ignoreCase = true) || raw.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ->
-                "API उपयोग सीमा (Quota/Rate Limit) पूरी हो गई है। थोड़ी देर बाद प्रयास करें।"
+                "API quota or rate limit reached. Please try again in a little while."
             !isOnline() ->
-                "इंटरनेट कनेक्शन बंद दिख रहा है। कृपया अपना मोबाइल डेटा या Wi-Fi चालू करें।"
+                "Internet connection appears to be off. Please turn on mobile data or Wi-Fi."
             else ->
-                if (raw.isNotBlank()) "AI त्रुटि: $raw" else "अज्ञात तकनीकी समस्या हुई। कृपया पुनः प्रयास करें।"
+                if (raw.isNotBlank()) "AI Error: $raw" else "An unknown technical error occurred. Please try again."
         }
     }
 
@@ -411,7 +485,7 @@ class GeminiService(private val context: Context) {
                 if (attempt == 0) delay(1200L)
             }
         }
-        throw lastError ?: IllegalStateException("अनुरोध विफल रहा।")
+        throw lastError ?: IllegalStateException("Request failed.")
     }
 
     private suspend fun callDirectGeminiRestWithRetry(
@@ -421,20 +495,21 @@ class GeminiService(private val context: Context) {
         history: List<ChatMessageEntity>,
         userPrompt: String,
         bitmap: Bitmap?,
+        inlineAudioWav: ByteArray? = null,
         temperature: Float,
         maxTokens: Int
     ): String = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim().replace(Regex("\\s+"), "")
         if (cleanKey.isBlank()) {
-            throw IllegalStateException("Gemini API Key खाली है।")
+            throw IllegalStateException("Gemini API Key is empty.")
         }
         if (!cleanKey.startsWith("AIza") || cleanKey.length < 25) {
-            throw IllegalStateException("API_KEY_INVALID: यह मान्य Google Gemini API Key नहीं लगती (Google AI Studio की Key 'AIza' से शुरू होती है)।")
+            throw IllegalStateException("API_KEY_INVALID: This does not look like a valid Google Gemini API Key (Google AI Studio keys start with 'AIza').")
         }
         val requestedModel = modelId.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
         val effectiveModel = resolvedRestModelByKey[cleanKey] ?: requestedModel
 
-        val payload = buildRestPayload(systemPrompt, history, userPrompt, bitmap, temperature, maxTokens)
+        val payload = buildRestPayload(systemPrompt, history, userPrompt, bitmap, inlineAudioWav, temperature, maxTokens)
         val firstResponse = executeRestGenerate(cleanKey, effectiveModel, payload)
         if (firstResponse.first == 404) {
             val discovered = discoverAvailableFlashModel(cleanKey)
@@ -470,6 +545,7 @@ class GeminiService(private val context: Context) {
         history: List<ChatMessageEntity>,
         userPrompt: String,
         bitmap: Bitmap?,
+        inlineAudioWav: ByteArray?,
         temperature: Float,
         maxTokens: Int
     ): JSONObject {
@@ -492,6 +568,18 @@ class GeminiService(private val context: Context) {
                     JSONObject().apply {
                         put("mime_type", "image/jpeg")
                         put("data", b64)
+                    }
+                )
+            )
+        }
+        if (inlineAudioWav != null && inlineAudioWav.size > 44) {
+            val audioB64 = Base64.encodeToString(inlineAudioWav, Base64.NO_WRAP)
+            currentParts.put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject().apply {
+                        put("mime_type", "audio/wav")
+                        put("data", audioB64)
                     }
                 )
             )
@@ -530,7 +618,7 @@ class GeminiService(private val context: Context) {
         val json = JSONObject(bodyStr)
         val blockReason = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
         if (blockReason.isNotBlank()) {
-            throw IllegalStateException("सुरक्षा नीति ($blockReason) के कारण उत्तर रोका गया।")
+            throw IllegalStateException("Response blocked by safety policy ($blockReason).")
         }
         val candidates = json.optJSONArray("candidates")
         val first = candidates?.optJSONObject(0)
@@ -540,9 +628,9 @@ class GeminiService(private val context: Context) {
         if (text.isBlank()) {
             val finishReason = first?.optString("finishReason").orEmpty()
             if (finishReason.isNotBlank() && finishReason != "STOP") {
-                throw IllegalStateException("Gemini उत्तर अधूरा/रोका गया ($finishReason)।")
+                throw IllegalStateException("Gemini response was incomplete/stopped ($finishReason).")
             }
-            throw IllegalStateException("Gemini REST से खाली जवाब मिला।")
+            throw IllegalStateException("Received an empty response from Gemini REST.")
         }
         return text
     }
@@ -604,7 +692,7 @@ class GeminiService(private val context: Context) {
     ): String = withContext(Dispatchers.IO) {
         val cleanUrl = proxyUrl.trim()
         if (!cleanUrl.startsWith("https://")) {
-            throw IllegalStateException("सुरक्षा के लिए Backend Proxy URL 'https://' से शुरू होना चाहिए।")
+            throw IllegalStateException("For security, Backend Proxy URL must start with 'https://'.")
         }
         val payload = JSONObject().apply {
             put("model", modelId)
@@ -629,7 +717,7 @@ class GeminiService(private val context: Context) {
                 .ifBlank { json?.optString("response").orEmpty() }
                 .ifBlank { bodyStr }
             if (extracted.isBlank()) {
-                throw IllegalStateException("Proxy से कोई उत्तर नहीं मिला।")
+                throw IllegalStateException("No response received from Backend Proxy.")
             }
             extracted
         }

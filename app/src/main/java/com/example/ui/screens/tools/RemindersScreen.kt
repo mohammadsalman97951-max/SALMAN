@@ -82,7 +82,7 @@ fun RemindersScreen(
     ) {
         YesminHeaderBar(
             title = "Daily Personal Assistant",
-            subtitle = "रिमाइंडर, नोट्स, टू-डू, खर्च, शॉपिंग व अलार्म",
+            subtitle = "Reminders, notes, to-dos, expenses, shopping & alarms",
             showBack = true,
             onBack = onBack
         )
@@ -107,12 +107,12 @@ fun RemindersScreen(
         ) {
             item {
                 NebulaCard {
-                    Text("${selectedCategory.hindiTitle} जोड़ें", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Add ${selectedCategory.hindiTitle}", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
-                        placeholder = { Text("शीर्षक / विवरण लिखें...", color = TextMuted) },
+                        placeholder = { Text("Enter title / description...", color = TextMuted) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -124,8 +124,8 @@ fun RemindersScreen(
                         onValueChange = { extraInput = it },
                         placeholder = {
                             Text(
-                                if (selectedCategory == AssistantItemCategory.EXPENSE) "राशि (जैसे: ₹250)"
-                                else "समय / अतिरिक्त नोट (वैकल्पिक)",
+                                if (selectedCategory == AssistantItemCategory.EXPENSE) "Amount (e.g., ₹250)"
+                                else "Time / extra note (optional)",
                                 color = TextMuted
                             )
                         },
@@ -150,7 +150,7 @@ fun RemindersScreen(
                     ) {
                         Icon(Icons.Filled.Add, null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("सेव करें")
+                        Text("Save")
                     }
                 }
             }
@@ -158,7 +158,7 @@ fun RemindersScreen(
             // Native Alarm & Calendar Integration Card
             item {
                 NebulaCard(borderColor = LuminousCyan) {
-                    Text("फोन अलार्म और कैलेंडर (Native Android)", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
+                    Text("Phone Alarm & Calendar (Native Android)", style = MaterialTheme.typography.titleMedium, color = LuminousCyan)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -188,14 +188,14 @@ fun RemindersScreen(
                                     m,
                                     titleInput.ifBlank { "Yesmin AI Reminder" }
                                 )
-                                if (!ok) onShowMessage("अलार्म ऐप नहीं खुल सका।")
+                                if (!ok) onShowMessage("Alarm app could not be opened.")
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = LuminousCyan),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.AlarmAdd, null, tint = ObsidianBlack)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Alarm सेट करें", color = ObsidianBlack)
+                            Text("Set Alarm", color = ObsidianBlack)
                         }
                         OutlinedButton(
                             onClick = {
@@ -204,7 +204,7 @@ fun RemindersScreen(
                                     titleInput.ifBlank { "Yesmin AI Schedule" },
                                     extraInput
                                 )
-                                if (!ok) onShowMessage("Calendar ऐप उपलब्ध नहीं है।")
+                                if (!ok) onShowMessage("Calendar app is unavailable.")
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -219,7 +219,7 @@ fun RemindersScreen(
             if (filtered.isEmpty()) {
                 item {
                     Text(
-                        text = "इस सेक्शन में अभी कोई आइटम नहीं है। ऊपर से नया आइटम जोड़ें।",
+                        text = "No items in this section yet. Add a new item above.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
                         modifier = Modifier.padding(8.dp)

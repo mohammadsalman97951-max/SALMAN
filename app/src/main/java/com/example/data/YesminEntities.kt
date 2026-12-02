@@ -23,12 +23,12 @@ data class MemoryFactEntity(
 )
 
 enum class AssistantItemCategory(val title: String, val hindiTitle: String) {
-    REMINDER("Reminder", "रिमाइंडर"),
-    NOTE("Note", "नोट"),
-    TODO("To-Do", "काम की लिस्ट"),
-    EXPENSE("Expense", "खर्च नोट"),
-    SHOPPING("Shopping", "खरीदारी"),
-    BIRTHDAY("Birthday / Date", "जन्मदिन / खास दिन")
+    REMINDER("Reminder", "Reminder"),
+    NOTE("Note", "Note"),
+    TODO("To-Do", "To-Do List"),
+    EXPENSE("Expense", "Expense"),
+    SHOPPING("Shopping", "Shopping"),
+    BIRTHDAY("Birthday / Date", "Birthday / Special Date")
 }
 
 @Entity(tableName = "assistant_items")

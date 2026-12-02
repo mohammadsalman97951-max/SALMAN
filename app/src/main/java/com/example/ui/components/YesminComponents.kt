@@ -92,6 +92,7 @@ fun YesminAnimatedOrb(
     isListening: Boolean,
     isSpeaking: Boolean,
     isThinking: Boolean,
+    micAmplitude: Float = 0f,
     size: Dp = 144.dp,
     onClick: () -> Unit
 ) {
@@ -110,6 +111,7 @@ fun YesminAnimatedOrb(
         label = "pulse_scale"
     )
 
+    val voiceBoost = if (isListening) (micAmplitude.coerceIn(0f, 1f) * 0.14f) else 0f
     val ringColor = when {
         isListening -> LuminousCyan
         isSpeaking -> ElectricViolet
@@ -126,11 +128,11 @@ fun YesminAnimatedOrb(
             .testTag("yesmin_orb_button")
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = (this.size.minDimension / 2f) * pulse
+            val radius = (this.size.minDimension / 2f) * (pulse + voiceBoost).coerceAtMost(1.16f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ringColor.copy(alpha = 0.34f),
+                        ringColor.copy(alpha = (0.34f + voiceBoost * 1.4f).coerceAtMost(0.65f)),
                         LuminousCyan.copy(alpha = 0.14f),
                         Color.Transparent
                     )
@@ -138,9 +140,9 @@ fun YesminAnimatedOrb(
                 radius = radius
             )
             drawCircle(
-                color = ringColor.copy(alpha = 0.65f),
+                color = ringColor.copy(alpha = (0.65f + voiceBoost * 1.5f).coerceAtMost(1f)),
                 radius = radius * 0.84f,
-                style = Stroke(width = 2.5.dp.toPx())
+                style = Stroke(width = (2.5f + micAmplitude * 3f).dp.toPx())
             )
         }
 
@@ -344,29 +346,29 @@ fun PendingConfirmationModal(
 
     val (title, body, confirmLabel) = when (confirmation) {
         is PendingConfirmation.OpenDialer -> Triple(
-            "कॉल की पुष्टि करें",
-            "क्या आप ${confirmation.displayName} (${confirmation.phoneNumber}) के लिए फोन डायलर खोलना चाहते हैं? कॉल केवल आपके टैप करने पर ही लगेगा।",
-            "Dialer खोलें"
+            "Confirm Call",
+            "Do you want to open the phone dialer for ${confirmation.displayName} (${confirmation.phoneNumber})? The call will only start when you tap Call.",
+            "Open Dialer"
         )
         is PendingConfirmation.DraftSms -> Triple(
-            "SMS ड्राफ़्ट की पुष्टि",
-            "${confirmation.displayName} (${confirmation.phoneNumber}) को यह SMS Messages ऐप में तैयार किया जाएगा:\n\n\"${confirmation.body}\"\n\nYesmin अपने आप SMS नहीं भेजती।",
-            "SMS तैयार करें"
+            "Confirm SMS Draft",
+            "This SMS will be drafted in the Messages app for ${confirmation.displayName} (${confirmation.phoneNumber}):\n\n\"${confirmation.body}\"\n\nYesmin never sends SMS automatically.",
+            "Prepare SMS"
         )
         is PendingConfirmation.DraftWhatsApp -> Triple(
-            "WhatsApp ड्राफ़्ट की पुष्टि",
-            "यह संदेश WhatsApp में तैयार किया जाएगा (Send बटन आप स्वयं दबाएंगे):\n\n\"${confirmation.message}\"",
-            "WhatsApp खोलें"
+            "Confirm WhatsApp Draft",
+            "This message will be prepared in WhatsApp (you tap Send yourself):\n\n\"${confirmation.message}\"",
+            "Open WhatsApp"
         )
         is PendingConfirmation.AutomationAction -> Triple(
             confirmation.title,
             confirmation.description,
-            "अनुमति दें"
+            "Allow"
         )
         is PendingConfirmation.SensitiveCodeWarning -> Triple(
-            "संवेदनशील कमांड चेतावनी",
-            "आपके कमांड में सिस्टम या फाइल बदलने वाले शब्द हैं:\n\"${confirmation.commandPreview}\"\n\nक्या आप Yesmin से इसकी सुरक्षित व्याख्या और कोड चाहते हैं?",
-            "हाँ, समझाएं"
+            "Sensitive Command Warning",
+            "Your command contains system or file modification keywords:\n\"${confirmation.commandPreview}\"\n\nDo you want Yesmin to provide a safe explanation and code?",
+            "Yes, Explain"
         )
     }
 
@@ -400,7 +402,7 @@ fun PendingConfirmationModal(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("cancel_action_button")
             ) {
-                Text("रद्द करें", color = TextSecondary)
+                Text("Cancel", color = TextSecondary)
             }
         }
     )

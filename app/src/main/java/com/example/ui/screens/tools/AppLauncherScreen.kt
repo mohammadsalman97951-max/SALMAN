@@ -49,7 +49,7 @@ fun AppLauncherScreen(
     ) {
         YesminHeaderBar(
             title = "App Launcher",
-            subtitle = "फोन के प्रमुख ऐप्स तुरंत खोलें (सुरक्षित Android Intents)",
+            subtitle = "Open essential phone apps instantly via safe Android Intents",
             showBack = true,
             onBack = onBack
         )
@@ -81,7 +81,7 @@ fun AppLauncherScreen(
                         ) {
                             Icon(Icons.Filled.OpenInNew, null, tint = ObsidianBlack)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("खोलें", color = ObsidianBlack)
+                            Text("Open", color = ObsidianBlack)
                         }
                     }
                 }

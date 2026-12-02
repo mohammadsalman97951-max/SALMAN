@@ -42,6 +42,9 @@ class TextToSpeechService(context: Context) {
     private var pendingRequest: PendingSpeakRequest? = null
     private var activeSpeakRequest: PendingSpeakRequest? = null
     private var retriedFallbackForCurrent = false
+    private var currentUtteranceId: String? = null
+    private var utteranceWatchdog: Runnable? = null
+    private var initTimeoutRunnable: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _isSpeaking = MutableStateFlow(false)
@@ -57,8 +60,43 @@ class TextToSpeechService(context: Context) {
         initTtsEngine(preferredEngine = null)
     }
 
+    private fun clearTimers() {
+        utteranceWatchdog?.let { mainHandler.removeCallbacks(it) }
+        utteranceWatchdog = null
+        initTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        initTimeoutRunnable = null
+    }
+
+    private fun completeCurrentUtterance(utteranceId: String?, delayMs: Long) {
+        if (utteranceId != null && currentUtteranceId != null && utteranceId != currentUtteranceId) {
+            return
+        }
+        utteranceWatchdog?.let { mainHandler.removeCallbacks(it) }
+        utteranceWatchdog = null
+        currentUtteranceId = null
+        _isSpeaking.value = false
+        val cb = onCompleteCallback ?: return
+        onCompleteCallback = null
+        mainHandler.postDelayed({ cb.invoke() }, delayMs)
+    }
+
+    private fun scheduleUtteranceWatchdog(utteranceId: String, textLength: Int) {
+        utteranceWatchdog?.let { mainHandler.removeCallbacks(it) }
+        val timeoutMs = (textLength * 90L + 3800L).coerceIn(4500L, 24_000L)
+        val watchdog = Runnable {
+            if (currentUtteranceId == utteranceId) {
+                Log.w(TAG, "TTS utterance watchdog expired for id=$utteranceId after ${timeoutMs}ms; releasing voice state")
+                completeCurrentUtterance(utteranceId, 250L)
+            }
+        }
+        utteranceWatchdog = watchdog
+        mainHandler.postDelayed(watchdog, timeoutMs)
+    }
+
     private fun initTtsEngine(preferredEngine: String?) {
         val listener = TextToSpeech.OnInitListener { status ->
+            initTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            initTimeoutRunnable = null
             if (status == TextToSpeech.SUCCESS) {
                 isReady = true
                 _ttsError.value = null
@@ -93,7 +131,12 @@ class TextToSpeechService(context: Context) {
                     initTtsEngine("com.google.android.tts")
                 } else {
                     isReady = false
-                    _ttsError.value = "फोन में Text-to-Speech इंजन चालू नहीं हो पाया। Settings में TTS जांचें।"
+                    _ttsError.value = "Could not initialize Text-to-Speech engine on this phone. Check TTS in System Settings."
+                    val queued = pendingRequest
+                    pendingRequest = null
+                    queued?.onDone?.let { cb ->
+                        mainHandler.postDelayed({ cb.invoke() }, 350L)
+                    }
                 }
             }
         }
@@ -107,31 +150,35 @@ class TextToSpeechService(context: Context) {
     private fun attachProgressListener(engine: TextToSpeech) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                _isSpeaking.value = true
-                _ttsError.value = null
+                if (utteranceId == null || currentUtteranceId == null || utteranceId == currentUtteranceId) {
+                    _isSpeaking.value = true
+                    _ttsError.value = null
+                }
             }
 
             override fun onDone(utteranceId: String?) {
-                _isSpeaking.value = false
-                val cb = onCompleteCallback
-                if (cb != null) {
-                    mainHandler.post { cb.invoke() }
-                }
+                // Give Android audio hardware 400ms to release speaker focus before opening the mic
+                completeCurrentUtterance(utteranceId, 400L)
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                handleSpeakError()
+                handleSpeakError(utteranceId)
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
                 Log.w(TAG, "TTS utterance errorCode=$errorCode id=$utteranceId")
-                handleSpeakError()
+                handleSpeakError(utteranceId)
             }
         })
     }
 
-    private fun handleSpeakError() {
+    private fun handleSpeakError(utteranceId: String?) {
+        if (utteranceId != null && currentUtteranceId != null && utteranceId != currentUtteranceId) {
+            return
+        }
+        utteranceWatchdog?.let { mainHandler.removeCallbacks(it) }
+        utteranceWatchdog = null
         _isSpeaking.value = false
         val active = activeSpeakRequest
         if (active != null && !retriedFallbackForCurrent) {
@@ -140,7 +187,8 @@ class TextToSpeechService(context: Context) {
                 speakWithDefaultFallback(active)
             }
         } else {
-            _ttsError.value = "आवाज़ बोलने में समस्या आई। कृपया फोन की TTS सेटिंग्स में Hindi/English Voice डेटा जांचें।"
+            _ttsError.value = "Speech playback failed. Please check English/Hindi voice data in your phone's TTS Settings."
+            completeCurrentUtterance(null, 350L)
         }
     }
 
@@ -176,17 +224,19 @@ class TextToSpeechService(context: Context) {
         }
 
         val bestOfflineFemale = filtered.firstOrNull { v ->
-            isVoiceUsableOffline(v) && v.locale.language == "hi" && isLikelyFemaleVoice(v)
+            isVoiceUsableOffline(v) && v.locale.language == "en" && v.locale.country == "IN" && isLikelyFemaleVoice(v)
+        } ?: filtered.firstOrNull { v ->
+            isVoiceUsableOffline(v) && v.locale.language == "en" && isLikelyFemaleVoice(v)
+        } ?: filtered.firstOrNull { v ->
+            isVoiceUsableOffline(v) && v.locale.language == "en"
         } ?: filtered.firstOrNull { v ->
             isVoiceUsableOffline(v) && v.locale.language == "hi"
-        } ?: filtered.firstOrNull { v ->
-            isVoiceUsableOffline(v) && v.locale.language == "en" && v.locale.country == "IN"
         }
 
         if (bestOfflineFemale != null) {
             runCatching { engine.voice = bestOfflineFemale }
         } else {
-            selectSupportedLanguage(engine, "hi-IN")
+            selectSupportedLanguage(engine, "en-IN")
         }
     }
 
@@ -236,27 +286,46 @@ class TextToSpeechService(context: Context) {
         speed: Float = 1.0f,
         pitch: Float = 1.05f,
         preferredVoiceName: String = "",
-        localeTag: String = "hi-IN",
+        localeTag: String = "en-IN",
         onDone: (() -> Unit)? = null
     ) {
         val clean = cleanForSpeech(text)
-        if (clean.isBlank()) return
+        if (clean.isBlank()) {
+            onDone?.let { cb -> mainHandler.post { cb.invoke() } }
+            return
+        }
 
+        clearTimers()
+        mainHandler.removeCallbacksAndMessages(null)
         val req = PendingSpeakRequest(clean, speed, pitch, preferredVoiceName, localeTag, onDone)
         lastSpokenText = clean
 
         if (!isReady || tts == null) {
             pendingRequest = req
+            val timeout = Runnable {
+                val stalled = pendingRequest
+                if (!isReady && stalled === req) {
+                    pendingRequest = null
+                    _isSpeaking.value = false
+                    Log.w(TAG, "TTS init timed out after 3000ms; invoking completion callback so mic can start.")
+                    stalled.onDone?.invoke()
+                }
+            }
+            initTimeoutRunnable = timeout
+            mainHandler.postDelayed(timeout, 3000L)
             return
         }
 
         if (isMediaVolumeMuted()) {
-            _ttsError.value = "फोन का मीडिया वॉल्यूम 0 है — सुनने के लिए Volume बढ़ाएं।"
+            _ttsError.value = "Media volume is muted (0) — turn up your volume to hear Yesmin."
         } else {
             _ttsError.value = null
         }
 
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            onDone?.let { cb -> mainHandler.post { cb.invoke() } }
+            return
+        }
         onCompleteCallback = onDone
         activeSpeakRequest = req
         retriedFallbackForCurrent = false
@@ -287,6 +356,10 @@ class TextToSpeechService(context: Context) {
         val maxLen = runCatching { TextToSpeech.getMaxSpeechInputLength() }.getOrDefault(3500).coerceAtMost(3500)
         val clipped = if (clean.length > maxLen) clean.take(maxLen) else clean
         val id = "yesmin_utt_${System.currentTimeMillis()}"
+        currentUtteranceId = id
+        _isSpeaking.value = true
+        scheduleUtteranceWatchdog(id, clipped.length)
+
         val speakRes = runCatching {
             engine.speak(clipped, TextToSpeech.QUEUE_FLUSH, null, id)
         }.getOrDefault(TextToSpeech.ERROR)
@@ -298,7 +371,10 @@ class TextToSpeechService(context: Context) {
     }
 
     private fun speakWithDefaultFallback(req: PendingSpeakRequest) {
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            completeCurrentUtterance(null, 250L)
+            return
+        }
         runCatching {
             engine.defaultVoice?.let { engine.voice = it }
             selectSupportedLanguage(engine, "en-IN")
@@ -306,10 +382,17 @@ class TextToSpeechService(context: Context) {
             engine.setPitch(req.pitch.coerceIn(0.6f, 1.5f))
             val maxLen = TextToSpeech.getMaxSpeechInputLength().coerceAtMost(3500)
             val clipped = req.text.take(maxLen)
-            val res = engine.speak(clipped, TextToSpeech.QUEUE_FLUSH, null, "yesmin_fb_${System.currentTimeMillis()}")
+            val fbId = "yesmin_fb_${System.currentTimeMillis()}"
+            currentUtteranceId = fbId
+            _isSpeaking.value = true
+            scheduleUtteranceWatchdog(fbId, clipped.length)
+            val res = engine.speak(clipped, TextToSpeech.QUEUE_FLUSH, null, fbId)
             if (res == TextToSpeech.ERROR) {
-                _ttsError.value = "डिवाइस पर आवाज़ प्ले नहीं हो पा रही है। फोन की TTS Settings में Voice डेटा डाउनलोड करें।"
+                _ttsError.value = "Unable to play voice output on this device. Download voice data in System TTS Settings."
+                completeCurrentUtterance(fbId, 350L)
             }
+        }.onFailure {
+            completeCurrentUtterance(null, 350L)
         }
     }
 
@@ -334,18 +417,28 @@ class TextToSpeechService(context: Context) {
     }
 
     fun stop() {
+        clearTimers()
+        mainHandler.removeCallbacksAndMessages(null)
         pendingRequest = null
         activeSpeakRequest = null
+        currentUtteranceId = null
         onCompleteCallback = null
         _isSpeaking.value = false
-        tts?.stop()
+        runCatching { tts?.stop() }
     }
 
     fun shutdown() {
+        clearTimers()
+        mainHandler.removeCallbacksAndMessages(null)
         pendingRequest = null
         activeSpeakRequest = null
-        tts?.stop()
-        tts?.shutdown()
+        currentUtteranceId = null
+        onCompleteCallback = null
+        _isSpeaking.value = false
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
         tts = null
     }
 }
